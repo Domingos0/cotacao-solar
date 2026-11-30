@@ -1,14 +1,14 @@
 // Saída da proposta (layout PrintedProposal) em dois modos:
-//  - mode="print": monta a proposta e abre o diálogo de impressão (Salvar como PDF).
+//  - mode="print": gera o MESMO PDF do WhatsApp e imprime/baixa esse arquivo
+//    (antes usava a impressão do navegador, que paginava diferente do PDF).
 //  - mode="share": gera o PDF, mostra a prévia das páginas e compartilha no
 //    WhatsApp — celular: menu nativo com o PDF anexado; computador: baixa o
 //    PDF e abre a conversa com a mensagem pronta.
 // Usado por Monte seu Kit, Minhas Cotações (cotação, revisões, unificada) e Admin.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Download, Loader2, Share2 } from 'lucide-react'
+import { X, Download, Loader2, Share2, Printer } from 'lucide-react'
 import PrintedProposal from './PrintedProposal'
-import { execPrint, waitImages } from '../lib/print'
 import { renderProposalPdf, canShareFile, downloadFile, fetchDatasheetFiles } from '../lib/sharePdf'
 import { useProducts } from '../context/ProductsContext'
 import { datasheetsForEquipamentos } from '../lib/datasheets'
@@ -33,24 +33,13 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
   const [comDatasheets, setComDatasheets] = useState(true)
   const [enviando, setEnviando] = useState(false)
   const rootRef = useRef(null)
-  const [state, setState] = useState(mode === 'share' ? 'gerando' : 'pronto') // gerando | pronto | erro
+  const [state, setState] = useState('gerando') // gerando | pronto | erro
   const [pdf, setPdf] = useState(null) // { file, previews }
   const [erro, setErro] = useState('')
   const fileName = proposalFileName(proposal)
 
-  // Impressão: espera logo/miniaturas carregarem e abre o diálogo.
+  // Gera o PDF uma vez ao abrir (imprimir e WhatsApp usam o mesmo arquivo).
   useEffect(() => {
-    if (mode !== 'print') return
-    let cancel = false
-    waitImages(rootRef.current).then(() => {
-      if (!cancel && rootRef.current) execPrint(() => onClose?.(), rootRef.current)
-    })
-    return () => { cancel = true }
-  }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Compartilhar: gera o PDF uma vez ao abrir.
-  useEffect(() => {
-    if (mode !== 'share') return
     let cancel = false
     renderProposalPdf(rootRef.current, { fileName })
       .then(r => { if (!cancel) { setPdf(r); setState('pronto') } })
@@ -77,6 +66,32 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
     }
   }
 
+  // Imprime o próprio PDF: no computador por um iframe oculto (abre o diálogo
+  // de impressão do leitor de PDF); no celular abre o PDF numa aba, que tem
+  // imprimir/compartilhar nativos (iframe com PDF não imprime no mobile).
+  function imprimirPdf() {
+    const url = URL.createObjectURL(pdf.blob)
+    const mobile = window.matchMedia?.('(pointer: coarse)').matches
+    if (mobile) {
+      window.open(url, '_blank', 'noopener') || downloadFile(pdf.file, fileName)
+      setTimeout(() => URL.revokeObjectURL(url), 120000)
+      return
+    }
+    const iframe = document.createElement('iframe')
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+    iframe.src = url
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow.focus()
+        iframe.contentWindow.print()
+      } catch {
+        window.open(url, '_blank', 'noopener')
+      }
+    }
+    document.body.appendChild(iframe)
+    setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url) }, 120000)
+  }
+
   async function baixarEAbrirWhats() {
     downloadFile(pdf.file, fileName)
     if (comDatasheets && qtdDatasheets) {
@@ -84,17 +99,6 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
       extras.forEach(f => downloadFile(f, f.name))
     }
     window.open(buildWaLink(phone, message), '_blank', 'noopener')
-  }
-
-  if (mode === 'print') {
-    return createPortal(
-      <div ref={rootRef} className="proposta-print fixed inset-0 z-[9999] overflow-auto bg-slate-200 py-6">
-        <div className="space-y-6 flex flex-col items-center print:block print:space-y-0">
-          <PrintedProposal proposal={proposal} datasheets={datasheets} />
-        </div>
-      </div>,
-      document.body
-    )
   }
 
   return createPortal(
@@ -108,7 +112,11 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
         <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col" onClick={e => e.stopPropagation()}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
             <div className="min-w-0">
-              <p className="font-bold text-slate-900 flex items-center gap-2"><WhatsIcon className="w-5 h-5 text-[#25D366]" /> Enviar proposta</p>
+              <p className="font-bold text-slate-900 flex items-center gap-2">
+                {mode === 'print'
+                  ? <><Printer className="w-5 h-5 text-[#16307A]" /> Imprimir proposta</>
+                  : <><WhatsIcon className="w-5 h-5 text-[#25D366]" /> Enviar proposta</>}
+              </p>
               <p className="text-xs text-slate-500 truncate">{fileName}</p>
             </div>
             <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="Fechar"><X className="w-5 h-5" /></button>
@@ -123,7 +131,7 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
             )}
             {state === 'erro' && (
               <div className="text-center py-12 text-sm text-red-600">
-                Não foi possível gerar o PDF ({erro}). Tente de novo ou use "Imprimir / PDF".
+                Não foi possível gerar o PDF ({erro}). Feche e tente de novo.
               </div>
             )}
             {state === 'pronto' && pdf && (
@@ -135,7 +143,17 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
             )}
           </div>
 
-          {state === 'pronto' && pdf && (
+          {state === 'pronto' && pdf && mode === 'print' && (
+            <div className="p-4 border-t border-slate-200 flex gap-2">
+              <button onClick={imprimirPdf} className="flex-1 flex items-center justify-center gap-2 bg-[#16307A] hover:bg-[#10245c] text-white font-bold py-3 rounded-xl">
+                <Printer className="w-4 h-4" /> Imprimir
+              </button>
+              <button onClick={() => downloadFile(pdf.file, fileName)} className="flex-1 flex items-center justify-center gap-2 border border-slate-300 text-slate-700 font-semibold py-3 rounded-xl hover:bg-slate-50">
+                <Download className="w-4 h-4" /> Baixar PDF
+              </button>
+            </div>
+          )}
+          {state === 'pronto' && pdf && mode !== 'print' && (
             <div className="p-4 border-t border-slate-200 space-y-2">
               {qtdDatasheets > 0 && (
                 <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
