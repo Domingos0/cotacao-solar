@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import IsopletaSelector from '../components/IsopletaSelector'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
 import { useAuth } from '../context/AuthContext'
@@ -3925,7 +3926,6 @@ function soloKitDisplayName(kit, panel) {
   return kit.nome
 }
 
-const ISOPLETA_OPTIONS = [30, 35, 40, 45, 50]
 const SOLO_REGIOES = ['Região 1', 'Região 2 e 3', 'Região 4 e 5']
 
 function StructureSection({ data, onChange, panelCount }) {
@@ -4203,24 +4203,7 @@ function StructureSection({ data, onChange, panelCount }) {
           <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
             Isopleta de vento (m/s)
           </p>
-          <div className="flex gap-2 flex-wrap">
-            {ISOPLETA_OPTIONS.map(iso => (
-              <button
-                key={iso}
-                onClick={() => handleIsoChange(iso)}
-                className={`px-4 py-2 rounded-lg border-2 text-sm font-bold transition-all ${
-                  isopleta === iso
-                    ? 'border-weg-blue bg-weg-blue text-white'
-                    : 'border-blue-200 bg-white text-gray-600 hover:border-weg-blue'
-                }`}
-              >
-                {iso} m/s
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-gray-400 mt-1">
-            Consulte o mapa de isopletas da ABNT NBR 6123 para sua região.
-          </p>
+          <IsopletaSelector value={isopleta} onChange={handleIsoChange} uf={data.clienteUF} />
         </div>
       )}
 

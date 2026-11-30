@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import IsopletaSelector from '../components/IsopletaSelector'
 import kitCompositions from '../data/kitCompositions.json'
 import { useAuth } from '../context/AuthContext'
 import { useProducts } from '../context/ProductsContext'
@@ -90,7 +91,6 @@ const METALICO_PERFIS = [
   { key: 'longo',  label: 'Perfil longo', match: p => p.includes('perfil longo') && !p.includes('33mm') },
 ]
 
-const ISOPLETA_OPTIONS = [30, 35, 40, 45, 50]
 
 // round2 vem de ../lib/money agora (era Math.round(v*100)/100 aqui, que sofre
 // do erro clássico de ponto flutuante: Math.round(1.005*100)/100 dá 1.00 em
@@ -925,15 +925,12 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
               {struct.roofType && ROOF_TYPES.find(r => r.key === struct.roofType)?.hasIsopleta && (
                 <div>
                   <p className="text-xs font-semibold text-gray-600 mb-1.5">Isopleta de vento (m/s)</p>
-                  <div className="flex gap-1.5 flex-wrap">
-                    {ISOPLETA_OPTIONS.map(iso => (
-                      <button key={iso} onClick={() => setStruct(s => ({ ...s, isopleta: iso, kit: null, kit3: null }))}
-                        className={`px-3 py-1.5 rounded-lg border-2 text-xs font-bold transition-all ${
-                          struct.isopleta === iso ? 'border-weg-blue bg-weg-blue text-white' : 'border-blue-200 bg-white text-gray-600 hover:border-weg-blue'
-                        }`}
-                      >{iso}</button>
-                    ))}
-                  </div>
+                  <IsopletaSelector
+                    compact
+                    value={struct.isopleta}
+                    uf={kitData.clienteUF}
+                    onChange={iso => setStruct(s => ({ ...s, isopleta: iso, kit: null, kit3: null }))}
+                  />
                 </div>
               )}
 
