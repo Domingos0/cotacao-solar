@@ -449,6 +449,11 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
       if (p.categoria !== CATEGORIES.ESTRUTURAS || !p.preco) return false
       const n  = p.nome || ''
       const nl = n.toLowerCase()
+      // Mesma regra do Monte seu Kit: o kit tem que ser DO telhado escolhido
+      // (nome começa com o tipo). Sem isso, com isopleta, apareciam kits de
+      // todos os telhados com aquela isopleta (ex: Cerâmico pra Fibromadeira).
+      if (struct.roofType === 'Laje') return nl.includes('laje')
+      if (!n.startsWith(struct.roofType)) return false
       if (struct.roofType === 'Metálico') {
         const perfil = METALICO_PERFIS.find(pf => pf.key === struct.metalicoPerfil)
         return perfil ? perfil.match(nl) : nl.includes('perfil 55cm')
@@ -461,13 +466,18 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
     })
   }, [catalogProducts, struct.roofType, struct.isopleta, struct.metalicoPerfil])
 
-  // Auto-select first structure kit whenever the filtered list changes
+  // Kit de estrutura quando a lista muda: MANTÉM o kit já escolhido se ele
+  // está na lista (antes trocava pelo 1º da lista ao abrir o editor, e a
+  // revisão saía com Cerâmico mesmo com outro telhado salvo); só escolhe o
+  // 1º quando o atual não serve mais (trocou telhado/isopleta/perfil).
   useEffect(() => {
     if (!struct.wants || structKits.length === 0) return
     const panels_qty = selPanel ? panelQty : (kitData.panelQty || 1)
-    const first = structKits[0]
-    const qty   = Math.ceil(panels_qty / (first.potencia || 1))
-    setStruct(s => ({ ...s, kit: first, qty }))
+    setStruct(s => {
+      const atual = s.kit && structKits.find(k => k.id === s.kit.id || (k.codigo && k.codigo === s.kit.codigo))
+      const kit = atual || structKits[0]
+      return { ...s, kit, qty: Math.ceil(panels_qty / (kit.potencia || 1)) }
+    })
   }, [structKits]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Catalog filters ──

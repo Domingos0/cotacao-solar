@@ -61,6 +61,24 @@ export function equipamentosFromKitData(kitData = {}) {
   }).map(inv => ({ nome: inv.nome, codigo: inv.codigo || null, datasheetUrl: inv.datasheetUrl || null }))
 }
 
+// Composição da estrutura a partir dos ITENS impressos (linha de estrutura
+// com código SAP do kit × quantidade). É o que vale pra uma revisão: o
+// kit_data da cotação guarda só a versão atual, e revisões feitas no editor
+// podiam sair sem a composição na página 2.
+export function structureFromItems(items = []) {
+  const linhas = (items || []).filter(it => kitCompositions[it.codigo_sap] && Number(it.qty) > 0)
+  if (!linhas.length) return null
+  const merged = {}
+  linhas.forEach(it => {
+    kitCompositions[it.codigo_sap].forEach(c => {
+      const qty = c.qty * Number(it.qty)
+      if (merged[c.sap]) merged[c.sap].qty += qty
+      else merged[c.sap] = { sap: c.sap, descricao: c.descricao, qty }
+    })
+  })
+  return { nome: [...new Set(linhas.map(it => it.produto || it.label))].join(' + '), componentes: Object.values(merged) }
+}
+
 export function structureFromKitData(kitData = {}) {
   if (!kitData.wantsEstrutura) return null
   const kits = [
@@ -145,7 +163,8 @@ export function buildProposal({
     descontoPacote,
     formaPagamento: forma,
     cartao, opcaoCartao,
-    estrutura: estrutura !== undefined ? estrutura : structureFromKitData(kitData),
+    // 1º os itens impressos (vale pra revisão), depois o kit_data da cotação
+    estrutura: estrutura !== undefined ? estrutura : (structureFromItems(items) || structureFromKitData(kitData)),
     kitsUnificados,
     equipamentos: equipamentos || equipamentosFromKitData(kitData),
     economia: economiaDaProposta(kwpCalc, hsp ?? kitData.hsp, tarifa ?? kitData.tarifaEnergia, totalFinal),

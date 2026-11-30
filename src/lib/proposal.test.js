@@ -157,3 +157,26 @@ describe('proposalFromQuote — unificada salva', () => {
     expect(p.kitsUnificados.map(k => k.numero)).toEqual(['A', 'B'])
   })
 })
+
+describe('composição da estrutura na impressão de revisão', () => {
+  it('vem dos itens da revisão (SAP do kit × quantidade), mesmo sem estrutura no kit_data', () => {
+    const quote = { total_final: 100, quote_items: [], data: {} } // kit_data atual sem estrutura
+    const revision = { revisao: 1, data: '2026-11-30', total_final: 100, frete: 'CIF', items: [
+      { label: 'Módulo', produto: 'X', codigo_sap: '19192678', qty: 14, preco_unit: 10, total: 140 },
+      { label: 'Estrutura de Fixação', produto: 'Fibromadeira kit p/ 4 módulos', codigo_sap: '17929257', qty: 4, preco_unit: 379.33, total: 1517.32 },
+    ] }
+    const p = proposalFromQuote(quote, { revision })
+    expect(p.estrutura).not.toBe(null)
+    expect(p.estrutura.nome).toBe('Fibromadeira kit p/ 4 módulos')
+    expect(p.estrutura.componentes.length).toBeGreaterThan(0)
+  })
+  it('soma kits iguais em linhas diferentes', () => {
+    const items = [
+      { label: 'Estrutura de Fixação', produto: 'A', codigo_sap: '17929257', qty: 1 },
+      { label: 'Estrutura de Fixação', produto: 'A', codigo_sap: '17929257', qty: 2 },
+    ]
+    const um = proposalFromQuote({ total_final: 1, quote_items: [items[0]], data: {} }).estrutura
+    const tres = proposalFromQuote({ total_final: 1, quote_items: items, data: {} }).estrutura
+    expect(tres.componentes[0].qty).toBe(um.componentes[0].qty * 3)
+  })
+})
