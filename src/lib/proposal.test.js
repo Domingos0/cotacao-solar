@@ -180,3 +180,20 @@ describe('composição da estrutura na impressão de revisão', () => {
     expect(tres.componentes[0].qty).toBe(um.componentes[0].qty * 3)
   })
 })
+
+describe('estrutura sem composição cadastrada (solo / carport)', () => {
+  it('mostra o kit e a quantidade, sem peças, marcando solo', () => {
+    const p = proposalFromQuote({ total_final: 1, data: {}, quote_items: [
+      { label: 'Módulo', produto: 'X', codigo_sap: '19192678', qty: 14 },
+      { label: 'Estrutura de Fixação', produto: 'Região 1 - ESP-30-G20 (630 Wp - LONGI)', codigo_sap: '15288210', qty: 14, unit: 'un' },
+    ] })
+    expect(p.estrutura.semComposicao).toBe(true)
+    expect(p.estrutura.solo).toBe(true)
+    expect(p.estrutura.linhas[0]).toMatchObject({ qty: 14, unit: 'un' })
+  })
+  it('kit com composição continua mostrando as peças', () => {
+    const p = proposalFromQuote({ total_final: 1, data: {}, quote_items: [{ label: 'Estrutura de Fixação', produto: 'Metálico p/ 4 Módulos (Microinversor)', codigo_sap: '18729331', qty: 2 }] })
+    expect(p.estrutura.semComposicao).toBeUndefined()
+    expect(p.estrutura.componentes.find(c => c.sap === '17673542').qty).toBe(16)
+  })
+})

@@ -67,7 +67,19 @@ export function equipamentosFromKitData(kitData = {}) {
 // podiam sair sem a composição na página 2.
 export function structureFromItems(items = []) {
   const linhas = (items || []).filter(it => kitCompositions[it.codigo_sap] && Number(it.qty) > 0)
-  if (!linhas.length) return null
+  if (!linhas.length) {
+    // Estrutura sem composição cadastrada (solo fixo, carport — a WEG não
+    // fornece a lista de peças): quadro com o kit e a quantidade, sem peças.
+    const semComp = (items || []).filter(it => /estrutura|fixa[cç][aã]o/i.test(it.label || '') && Number(it.qty) > 0)
+    if (!semComp.length) return null
+    return {
+      nome: [...new Set(semComp.map(it => it.produto || it.label))].join(' + '),
+      componentes: [],
+      semComposicao: true,
+      linhas: semComp.map(it => ({ produto: it.produto || it.label, qty: Number(it.qty), unit: it.unit || 'un', sap: it.codigo_sap })),
+      solo: semComp.some(it => /regi[aã]o|solo/i.test(it.produto || '')),
+    }
+  }
   const merged = {}
   linhas.forEach(it => {
     kitCompositions[it.codigo_sap].forEach(c => {

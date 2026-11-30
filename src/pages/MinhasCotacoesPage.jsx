@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import IsopletaSelector from '../components/IsopletaSelector'
+import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
 import kitCompositions from '../data/kitCompositions.json'
 import { useAuth } from '../context/AuthContext'
 import { useProducts } from '../context/ProductsContext'
@@ -386,7 +387,7 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
     wants:          kitData.wantsEstrutura ?? null,
     roofType:       kitData.estruturaRoofType || '',
     isopleta:       kitData.estruturaIsopleta || 30,
-    metalicoPerfil: kitData.metalicoPerfil || 'padrao',
+    metalicoPerfil: kitData.metalicoPerfil || ((quote.data?.kitType || kitData.kitType) === 'micro' ? 'micro' : 'padrao'),
     kit:            kitData.estruturaKit   || null,
     kit3:           kitData.estruturaKit3  || null,
     qty:            kitData.estruturaQty   || null,
@@ -441,6 +442,9 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
        byRole(KIT_ROLE.BREAKER))
     : byRole(KIT_ROLE.BREAKER))
 
+  // Micro no telhado metálico: kits próprios WEG "p/ N Módulos (Microinversor)"
+  const perfisMetalico = isMicro ? [...MICRO_PERFIS, ...METALICO_PERFIS] : METALICO_PERFIS
+
   // ── Structure kits lookup ──
   const structKits = useMemo(() => {
     if (!struct.roofType || struct.roofType === 'Carport') return []
@@ -455,7 +459,7 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
       if (struct.roofType === 'Laje') return nl.includes('laje')
       if (!n.startsWith(struct.roofType)) return false
       if (struct.roofType === 'Metálico') {
-        const perfil = METALICO_PERFIS.find(pf => pf.key === struct.metalicoPerfil)
+        const perfil = perfisMetalico.find(pf => pf.key === struct.metalicoPerfil)
         return perfil ? perfil.match(nl) : nl.includes('perfil 55cm')
       }
       if (rt?.hasIsopleta) {
@@ -464,7 +468,7 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
       // match roof type name in product name
       return nl.includes(struct.roofType.toLowerCase())
     })
-  }, [catalogProducts, struct.roofType, struct.isopleta, struct.metalicoPerfil])
+  }, [catalogProducts, struct.roofType, struct.isopleta, struct.metalicoPerfil, isMicro])
 
   // Kit de estrutura quando a lista muda: MANTÉM o kit já escolhido se ele
   // está na lista (antes trocava pelo 1º da lista ao abrir o editor, e a
@@ -475,7 +479,10 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
     const panels_qty = selPanel ? panelQty : (kitData.panelQty || 1)
     setStruct(s => {
       const atual = s.kit && structKits.find(k => k.id === s.kit.id || (k.codigo && k.codigo === s.kit.codigo))
-      const kit = atual || structKits[0]
+      const sugerido = isMicro && s.roofType === 'Metálico' && String(s.metalicoPerfil).startsWith('micro')
+        ? kitMicroSugerido(structKits, (selInv || kitData.inverter)?.entradas)
+        : structKits[0]
+      const kit = atual || sugerido
       return { ...s, kit, qty: Math.ceil(panels_qty / (kit.potencia || 1)) }
     })
   }, [structKits]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -597,6 +604,10 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
         { label: 'Estrutura de Fixação', product: updatedData.estruturaKit, qty: updatedData.estruturaQty, unit: 'kit' },
       updatedData.wantsEstrutura && updatedData.estruturaKit3 && (updatedData.estruturaQty3 || 0) > 0 &&
         { label: 'Estrutura de Fixação', product: updatedData.estruturaKit3, qty: updatedData.estruturaQty3, unit: 'kit' },
+      // Micro: 1 kit suporte SIW100G por microinversor (planilha WEG)
+      isMicro && updatedData.wantsEstrutura && invQty > 0 && suporteMicroSap(updatedData.estruturaRoofType) &&
+        catalogProducts.find(p => p.codigo === suporteMicroSap(updatedData.estruturaRoofType)) &&
+        { label: 'Kit Suporte Microinversor', product: catalogProducts.find(p => p.codigo === suporteMicroSap(updatedData.estruturaRoofType)), qty: invQty, unit: 'un' },
       // Híbrido — bateria/SmartGuard/LUNA2000/JBW: esta tela não edita esses
       // campos, mas eles continuam em updatedData (herdados de kitData) — só
       // precisam entrar na lista de itens pra não sumir da cotação ao salvar
@@ -939,7 +950,7 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
                 <div>
                   <p className="text-xs font-semibold text-gray-600 mb-1.5">Perfil</p>
                   <div className="flex gap-1.5">
-                    {METALICO_PERFIS.map(pf => (
+                    {perfisMetalico.map(pf => (
                       <button key={pf.key} onClick={() => setStruct(s => ({ ...s, metalicoPerfil: pf.key, kit: null, kit3: null }))}
                         className={`px-3 py-1.5 rounded-lg border-2 text-xs font-bold transition-all ${
                           struct.metalicoPerfil === pf.key ? 'border-weg-blue bg-weg-blue text-white' : 'border-blue-200 bg-white text-gray-600 hover:border-weg-blue'

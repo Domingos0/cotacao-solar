@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import IsopletaSelector from '../components/IsopletaSelector'
+import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
 import { useAuth } from '../context/AuthContext'
@@ -3937,7 +3938,11 @@ function StructureSection({ data, onChange, panelCount }) {
   const soloRegiao = data.soloRegiao || 'Região 1'
   const set = (k, v) => onChange({ ...data, [k]: v })
 
-  const metalicoPerfil = data.metalicoPerfil || 'padrao'
+  // Kit de microinversor no metálico usa os kits próprios da WEG
+  // ("Metálico p/ N Módulos (Microinversor)") — perfis de micro vêm primeiro
+  const isMicroKit = data.kitType === 'micro'
+  const perfisMetalico = isMicroKit ? [...MICRO_PERFIS, ...METALICO_PERFIS] : METALICO_PERFIS
+  const metalicoPerfil = data.metalicoPerfil || (isMicroKit ? 'micro' : 'padrao')
 
   // All structure kits for selected roof type / isopleta / profile / region
   const availableKits = useMemo(() => {
@@ -3995,7 +4000,7 @@ function StructureSection({ data, onChange, panelCount }) {
 
       // Profile filter for Metálico
       if (roofType === 'Metálico') {
-        const perfil = METALICO_PERFIS.find(pf => pf.key === metalicoPerfil)
+        const perfil = perfisMetalico.find(pf => pf.key === metalicoPerfil)
         return perfil ? perfil.match(nl) : nl.includes('perfil 55cm') && !nl.includes('33mm')
       }
 
@@ -4006,7 +4011,7 @@ function StructureSection({ data, onChange, panelCount }) {
       return true
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, roofType, isopleta, metalicoPerfil, soloRegiao, data.panel?.potencia, data.panel?.fabricante, panelCount])
+  }, [products, roofType, isopleta, metalicoPerfil, soloRegiao, data.panel?.potencia, data.panel?.fabricante, panelCount, isMicroKit])
 
   // Roof types that always use only 4-module kits (no 3-mod mix)
   const FORCE_4MOD = ['Cerâmico', 'Fibromadeira', 'Fibrometálico']
@@ -4023,9 +4028,12 @@ function StructureSection({ data, onChange, panelCount }) {
   // Currently selected kits (from data, or first available as default)
   const selectedKit4 = data.estruturaKit  ? products.find(p => p.id === data.estruturaKit.id)  : (hasBothMods || kits4.length > 0 ? kits4[0] : null)
   const selectedKit3 = data.estruturaKit3 ? products.find(p => p.id === data.estruturaKit3.id) : (hasBothMods ? kits3[0] : null)
-  const selectedKitSingle = (!hasBothMods && !kits4.length && !kits3.length)
+  const selectedKitSingleBase = (!hasBothMods && !kits4.length && !kits3.length)
     ? (kits1[0] || availableKits[0] || null)
     : (!hasBothMods ? (kits4[0] || kits3[0] || availableKits[0] || null) : null)
+  const selectedKitSingle = (isMicroKit && roofType === 'Metálico' && metalicoPerfil.startsWith('micro'))
+    ? kitMicroSugerido(availableKits, data.inverter?.entradas)
+    : selectedKitSingleBase
 
   // Quantities — use stored value or compute from mix/single
   const qty4 = data.estruturaQty  ?? (mix ? mix.n4 : (selectedKit4 ? Math.ceil(panelCount / (selectedKit4.potencia || 4)) : 0))
@@ -4239,7 +4247,7 @@ function StructureSection({ data, onChange, panelCount }) {
         <div>
           <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Perfil</p>
           <div className="flex gap-2 flex-wrap">
-            {METALICO_PERFIS.map(pf => (
+            {perfisMetalico.map(pf => (
               <button
                 key={pf.key}
                 onClick={() => onChange({ ...data, metalicoPerfil: pf.key, estruturaKit: null, estruturaKit3: null, estruturaQty: null, estruturaQty3: null })}
@@ -5043,6 +5051,9 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
     // Estrutura — kit 3-mod (mixed selection)
     data.wantsEstrutura && data.estruturaKit3 && (data.estruturaQty3 || 0) > 0 &&
       { label: 'Estrutura de Fixação', product: data.estruturaKit3, qty: data.estruturaQty3, unit: 'kit' },
+    // Micro: 1 kit suporte SIW100G por microinversor (planilha WEG)
+    isMicro && data.wantsEstrutura && microCount > 0 && suporteMicroSap(data.estruturaRoofType) && bySAP(suporteMicroSap(data.estruturaRoofType)) &&
+      { label: 'Kit Suporte Microinversor', product: bySAP(suporteMicroSap(data.estruturaRoofType)), qty: microCount, unit: 'un' },
 
     // Híbrido — bateria CB050 / CB100
     data.wantsBattery && data.batEco === 'CB' && data.batProduct &&

@@ -280,7 +280,30 @@ export default function PrintedProposal({ proposal: p, datasheets = [] }) {
           </table>
           <p style={{ ...p0, fontSize: 9.5, color: '#64748B', marginTop: 4 }}>Parcelamento sujeito à aprovação da operadora. Acréscimo conforme tabela vigente de custos do cartão de crédito.</p>
 
-          {p.estrutura && (
+          {/* Estrutura sem composição cadastrada (solo fixo / carport) */}
+          {p.estrutura?.semComposicao && (
+            <>
+              <p style={{ ...p0, fontSize: 11.5, fontWeight: 700, color: '#334155', margin: '14px 0 4px' }}>Estrutura de fixação</p>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+                <tbody>
+                  {p.estrutura.linhas.map((l, i) => (
+                    <tr key={i} style={{ borderBottom: `1px solid ${BORDA}` }}>
+                      <td style={{ padding: '5px 10px' }}>{l.produto}</td>
+                      <td style={{ padding: '5px 10px', color: '#64748B', whiteSpace: 'nowrap' }}>{l.sap && l.sap !== '—' ? `SAP ${l.sap}` : ''}</td>
+                      <td style={{ padding: '5px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{l.qty} {l.unit}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p style={{ ...p0, fontSize: 9.5, color: '#64748B', marginTop: 4 }}>
+                {p.estrutura.solo
+                  ? 'Estrutura para solo: a composição das peças é definida no projeto da WEG. Indicamos a realização de ensaio de sondagem do solo antes da instalação.'
+                  : 'A composição das peças desta estrutura é definida no projeto da WEG.'}
+              </p>
+            </>
+          )}
+
+          {p.estrutura && !p.estrutura.semComposicao && (
             <>
               <p style={{ ...p0, fontSize: 11.5, fontWeight: 700, color: '#334155', margin: '14px 0 4px' }}>Composição da estrutura de fixação · {p.estrutura.nome}</p>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
