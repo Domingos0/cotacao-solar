@@ -243,7 +243,9 @@ export function proposalFromUnified(quotes, unified, { ownerProfile, tableInfo, 
     items: unified.materiais,
     totalFinal: unified.totalComDesconto,
     descontoPacote: unified.descontoPct > 0 ? { pct: unified.descontoPct, bruto: unified.totalBruto } : null,
-    estrutura: mergeStructures(qs.map(q => structureFromKitData(q.data || {}))),
+    // Dos materiais consolidados (estruturas já somadas por SAP) — mesma regra
+    // da cotação/revisão; sem itens, cai pro kit_data de cada cotação
+    estrutura: structureFromItems(unified.materiais) || mergeStructures(qs.map(q => structureFromKitData(q.data || {}))),
     kitsUnificados,
     hsp: kd0.hsp, tarifa: kd0.tarifaEnergia,
     equipamentos: [...new Map(qs.flatMap(q => equipamentosFromKitData(q.data || {})).map(e => [e.codigo || e.nome, e])).values()],
@@ -283,7 +285,8 @@ export function proposalFromQuote(quote, { ownerProfile, tableInfo, condicoes, r
       items,
       totalFinal: quote.total_final,
       descontoPacote: Number(pacote.pct) > 0 ? { pct: Number(pacote.pct), bruto: Number(pacote.bruto) } : null,
-      estrutura: ap.estrutura || null,
+      // itens consolidados da unificada salva (somados por SAP); senão o gravado
+      estrutura: structureFromItems(items) || ap.estrutura || null,
       kitsUnificados: ap.kitsUnificados || (kitData.origem || []).map(o => ({
         numero: o.numero, revisao: o.revisao || 0, resumo: `${fmtNum(o.kwp)} kWp`, referencia: o.clienteNome || '', total: Number(o.total) || 0,
       })),

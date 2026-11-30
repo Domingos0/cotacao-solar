@@ -197,3 +197,28 @@ describe('estrutura sem composição cadastrada (solo / carport)', () => {
     expect(p.estrutura.componentes.find(c => c.sap === '17673542').qty).toBe(16)
   })
 })
+
+describe('estrutura na proposta unificada', () => {
+  const q = (id, numero, sap, qtyEst, produto) => ({ id, kwp: 5, total_final: 1000, data: { numero_orcamento: numero }, quote_items: [
+    { label: 'Módulo', produto: 'X', codigo_sap: '19192678', qty: 8, preco_unit: 100, total: 800 },
+    { label: 'Estrutura de Fixação', produto, codigo_sap: sap, qty: qtyEst, preco_unit: 50, total: 50 * qtyEst },
+  ] })
+  it('prévia: soma a composição das estruturas das cotações (pelos itens)', async () => {
+    const { buildUnifiedProposal } = await import('./unifyQuotes')
+    const quotes = [q('a', 'A', '18729331', 2, 'Metálico p/ 4 Módulos (Microinversor)'), q('b', 'B', '18729331', 3, 'Metálico p/ 4 Módulos (Microinversor)')]
+    const p = proposalFromUnified(quotes, buildUnifiedProposal(quotes, 0), {})
+    expect(p.estrutura.componentes.find(c => c.sap === '17673542').qty).toBe(8 * 5)
+  })
+  it('prévia com solo: quadro sem peças', async () => {
+    const { buildUnifiedProposal } = await import('./unifyQuotes')
+    const quotes = [q('a', 'A', '15288210', 8, 'Região 1 - ESP-30-G20 (630 Wp - LONGI)'), q('b', 'B', '15288210', 6, 'Região 1 - ESP-30-G20 (630 Wp - LONGI)')]
+    const p = proposalFromUnified(quotes, buildUnifiedProposal(quotes, 0), {})
+    expect(p.estrutura.semComposicao).toBe(true)
+    expect(p.estrutura.linhas[0].qty).toBe(14)
+  })
+  it('unificada salva: composição pelos itens consolidados, mesmo sem a gravada', () => {
+    const p = proposalFromQuote({ kwp: 10, total_final: 2000, data: { unificada: true, origem: [{ numero: 'A' }, { numero: 'B' }], apresentacao: {} },
+      quote_items: [{ label: 'Estrutura de Fixação', produto: 'Metálico p/ 4 Módulos (Microinversor)', codigo_sap: '18729331', qty: 5 }] })
+    expect(p.estrutura.componentes.find(c => c.sap === '17673542').qty).toBe(40)
+  })
+})
