@@ -19,12 +19,12 @@ const fmtPct = v => `${(v * 100).toFixed(2).replace('.', ',')}%`
 const rotulo = { fontSize: 9.5, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#64748B', margin: 0 }
 const p0 = { margin: 0 }
 
-function Thumb({ label, produto }) {
+function Thumb({ label, produto, size = 34 }) {
   const [err, setErr] = useState(false)
   const nome = `${label || ''} ${produto || ''}`.trim()
   const src = getProductImage({ nome, categoria: guessCategoria(label) })
   return (
-    <div style={{ width: 34, height: 34, borderRadius: 8, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+    <div style={{ width: size, height: size, borderRadius: 8, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {src && !err
         ? <img src={src} alt="" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 3, boxSizing: 'border-box' }} onError={() => setErr(true)} />
         : <span style={{ fontSize: 14 }}>📦</span>}
@@ -53,10 +53,67 @@ function Rodape({ esquerda, pagina }) {
 }
 
 const th = { padding: '7px 8px', fontSize: 9.5, letterSpacing: '0.1em', fontWeight: 700 }
+
+// Quantas linhas de item cabem na página 1 sem passar da folha A4. Com muitos
+// itens (proposta unificada, kits grandes) usa linhas compactas; o que ainda
+// não couber continua no topo da página 2 — antes a página 1 estourava a
+// folha e o rodapé caía numa folha nova, deixando o resto em branco.
+export function distribuirItens(p) {
+  const n = p.itens.length
+  const kits = p.kitsUnificados?.length || 0
+  const capNormal = kits ? 7 : 9
+  const compacto = n > capNormal
+  const capCompacto = (kits ? 11 : 14) - Math.max(0, kits - 2) - (p.descontoPacote ? 1 : 0)
+  const cap = compacto ? capCompacto : capNormal
+  return { compacto, pagina1: p.itens.slice(0, cap), pagina2: p.itens.slice(cap) }
+}
+
+function TabelaItens({ itens, inicio = 0, compacto, estrutura }) {
+  const pad = compacto ? '3px 8px' : '6px 8px'
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: compacto ? 10.5 : 11 }}>
+      <thead>
+        <tr style={{ background: MARCA, color: 'white' }}>
+          <th style={{ ...th, textAlign: 'left', width: 24 }}>#</th>
+          <th style={{ width: compacto ? 32 : 42 }} />
+          <th style={{ ...th, textAlign: 'left' }}>PRODUTO / CÓDIGO SAP</th>
+          <th style={{ ...th, textAlign: 'right', whiteSpace: 'nowrap' }}>QTD</th>
+          <th style={{ ...th, textAlign: 'right' }}>UNIT.</th>
+          <th style={{ ...th, textAlign: 'right' }}>TOTAL</th>
+        </tr>
+      </thead>
+      <tbody>
+        {itens.map((it, i) => {
+          const ehEstrutura = /estrutura|fixação|fixacao/i.test(it.label || '')
+          const temSap = it.codigo_sap && it.codigo_sap !== '—'
+          return (
+            <tr key={i} style={{ borderBottom: `1px solid ${BORDA}` }}>
+              <td style={{ padding: pad, color: '#475569' }}>{inicio + i + 1}</td>
+              <td style={{ padding: compacto ? '2px 0' : '4px 0' }}><Thumb label={it.label} produto={it.produto} size={compacto ? 24 : 34} /></td>
+              <td style={{ padding: pad }}>
+                <span style={{ fontWeight: 700 }}>{it.label}</span>
+                {it.produto && it.produto !== it.label && <span> · {it.produto}</span>}
+                {(temSap || (ehEstrutura && estrutura)) && (
+                  <p style={{ ...p0, fontSize: 9.5, color: '#64748B' }}>
+                    {[temSap && `SAP ${it.codigo_sap}`, ehEstrutura && estrutura && 'composição na página 2'].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </td>
+              <td style={{ padding: pad, textAlign: 'right', whiteSpace: 'nowrap' }}>{it.qty} {it.unit || ''}</td>
+              <td style={{ padding: pad, textAlign: 'right', whiteSpace: 'nowrap' }}>{it.preco_unit != null ? fmt(it.preco_unit) : 'Sob consulta'}</td>
+              <td style={{ padding: pad, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{it.total != null ? fmt(it.total) : '—'}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
 const linhaTot = { display: 'flex', justifyContent: 'space-between', padding: '3px 0' }
 
 export default function PrintedProposal({ proposal: p, datasheets = [] }) {
   const ref = p.numero ? `${p.numero} · Rev. ${p.revisao || 0}` : null
+  const { compacto, pagina1: itensP1, pagina2: itensP2 } = distribuirItens(p)
   const cliente = p.cliente || {}
   const local = [cliente.cidade, cliente.uf].filter(Boolean).join(' / ')
   const opc = p.opcaoCartao
@@ -142,42 +199,12 @@ export default function PrintedProposal({ proposal: p, datasheets = [] }) {
           <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, margin: '18px 0 6px', letterSpacing: '0.04em' }}>
             {p.kitsUnificados?.length > 0 ? 'MATERIAIS CONSOLIDADOS (SOMADOS POR SAP)' : 'ITENS DO KIT'}
           </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-            <thead>
-              <tr style={{ background: MARCA, color: 'white' }}>
-                <th style={{ ...th, textAlign: 'left', width: 24 }}>#</th>
-                <th style={{ width: 42 }} />
-                <th style={{ ...th, textAlign: 'left' }}>PRODUTO / CÓDIGO SAP</th>
-                <th style={{ ...th, textAlign: 'right', whiteSpace: 'nowrap' }}>QTD</th>
-                <th style={{ ...th, textAlign: 'right' }}>UNIT.</th>
-                <th style={{ ...th, textAlign: 'right' }}>TOTAL</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.itens.map((it, i) => {
-                const ehEstrutura = /estrutura|fixação|fixacao/i.test(it.label || '')
-                const temSap = it.codigo_sap && it.codigo_sap !== '—'
-                return (
-                  <tr key={i} style={{ borderBottom: `1px solid ${BORDA}` }}>
-                    <td style={{ padding: '6px 8px', color: '#475569' }}>{i + 1}</td>
-                    <td style={{ padding: '4px 0' }}><Thumb label={it.label} produto={it.produto} /></td>
-                    <td style={{ padding: '6px 8px' }}>
-                      <span style={{ fontWeight: 700 }}>{it.label}</span>
-                      {it.produto && it.produto !== it.label && <span> · {it.produto}</span>}
-                      {(temSap || (ehEstrutura && p.estrutura)) && (
-                        <p style={{ ...p0, fontSize: 9.5, color: '#64748B' }}>
-                          {[temSap && `SAP ${it.codigo_sap}`, ehEstrutura && p.estrutura && 'composição na página 2'].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
-                    </td>
-                    <td style={{ padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>{it.qty} {it.unit || ''}</td>
-                    <td style={{ padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>{it.preco_unit != null ? fmt(it.preco_unit) : 'Sob consulta'}</td>
-                    <td style={{ padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{it.total != null ? fmt(it.total) : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <TabelaItens itens={itensP1} compacto={compacto} estrutura={p.estrutura} />
+          {itensP2.length > 0 && (
+            <p style={{ ...p0, fontSize: 10, color: '#64748B', marginTop: 4 }}>
+              + {itensP2.length} ite{itensP2.length === 1 ? 'm' : 'ns'} na página 2 (continuação) — já somados no total abaixo.
+            </p>
+          )}
 
           {/* Subtotais */}
           <div style={{ marginLeft: 'auto', width: 320, marginTop: 10, fontSize: 11.5, color: '#475569' }}>
@@ -232,6 +259,14 @@ export default function PrintedProposal({ proposal: p, datasheets = [] }) {
         </div>
 
         <div style={{ padding: '18px 48px 18px' }}>
+          {itensP2.length > 0 && (
+            <div style={{ marginBottom: 16 }}>
+              <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, letterSpacing: '0.04em', marginBottom: 6 }}>
+                {p.kitsUnificados?.length > 0 ? 'MATERIAIS CONSOLIDADOS' : 'ITENS DO KIT'} (CONTINUAÇÃO)
+              </p>
+              <TabelaItens itens={itensP2} inicio={itensP1.length} compacto estrutura={p.estrutura} />
+            </div>
+          )}
           <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, letterSpacing: '0.04em', marginBottom: 8 }}>FORMAS DE PAGAMENTO</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div style={{ border: `1.5px solid ${MARCA}`, borderRadius: 12, padding: '13px 16px' }}>
