@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { adjustItems, buildProposal, statsFromKitData, proposalFromQuote, proposalFileName, proposalFromUnified } from './proposal'
+import { adjustItems, buildProposal, statsFromKitData, proposalFromQuote, proposalFileName, proposalFromUnified, clienteDaProposta } from './proposal'
 
 describe('adjustItems', () => {
   it('aplica o fator do total final em cada linha e a soma bate com o total', () => {
@@ -220,5 +220,19 @@ describe('estrutura na proposta unificada', () => {
     const p = proposalFromQuote({ kwp: 10, total_final: 2000, data: { unificada: true, origem: [{ numero: 'A' }, { numero: 'B' }], apresentacao: {} },
       quote_items: [{ label: 'Estrutura de Fixação', produto: 'Metálico p/ 4 Módulos (Microinversor)', codigo_sap: '18729331', qty: 5 }] })
     expect(p.estrutura.componentes.find(c => c.sap === '17673542').qty).toBe(40)
+  })
+})
+
+describe('clienteDaProposta', () => {
+  it('admin: só o cliente final, sem repetir o nome do admin', () => {
+    const r = clienteDaProposta({ nome: 'Domingos', role: 'admin' }, { clienteNome: 'teste', clienteUF: 'PA' })
+    expect(r.cliente.nome).toBe('teste')
+    expect(r.cliente.cnpj).toBeUndefined()
+    expect(r.referenciaCliente).toBe('')
+  })
+  it('integrador: dados do integrador + cliente final', () => {
+    const r = clienteDaProposta({ nome: 'Solar X', cnpj: '12', role: 'cliente' }, { clienteNome: 'João' })
+    expect(r.cliente).toMatchObject({ nome: 'Solar X', cnpj: '12' })
+    expect(r.referenciaCliente).toBe('João')
   })
 })

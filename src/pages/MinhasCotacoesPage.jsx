@@ -2511,7 +2511,7 @@ export default function MinhasCotacoesPage({ onLoadQuote, initialQuoteId, onQuot
     if (!silent) setAllQuotesLoading(true)
     const { data, error } = await supabase
       .from('quotes')
-      .select('*, quote_items(*), profiles(nome, empresa, cnpj, telefone, numero_usuario)')
+      .select('*, quote_items(*), profiles(nome, empresa, cnpj, telefone, numero_usuario, role)')
       .order('created_at', { ascending: false })
       .order('ordem', { foreignTable: 'quote_items' })
     if (error) {

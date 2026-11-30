@@ -5303,8 +5303,11 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
     listaNome: tableInfo?.nome || '',
     cliente: clienteCadastrado
       ? { nome: data.clienteNome, empresa: data.clienteEmpresa || selectedCliente?.empresa, cnpj: selectedCliente?.cnpj, cidade: data.clienteCidade, uf: data.clienteUF }
-      : { nome: profile?.nome, empresa: profile?.empresa, cnpj: profile?.cnpj, cidade: data.clienteCidade, uf: data.clienteUF },
-    referenciaCliente: clienteCadastrado ? '' : (data.clienteNome || ''),
+      : isAdmin
+        // Admin cotando pra cliente final (sem cadastro): só o cliente final
+        ? { nome: data.clienteNome, cidade: data.clienteCidade, uf: data.clienteUF }
+        : { nome: profile?.nome, empresa: profile?.empresa, cnpj: profile?.cnpj, cidade: data.clienteCidade, uf: data.clienteUF },
+    referenciaCliente: clienteCadastrado || isAdmin ? '' : (data.clienteNome || ''),
     freteNome: freteOpcao.nome,
     consultor: isAdmin ? (profile?.nome || '') : (data.criadoPorAdminNome || ''),
     kitData: data, kwp: realKwp,

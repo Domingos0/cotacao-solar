@@ -206,6 +206,19 @@ export function mergeStructures(list) {
   return { nome: nomes.join(' + '), componentes: Object.values(merged) }
 }
 
+// Quem aparece no card "Cliente". Cotação de integrador (cliente cadastrado
+// com CNPJ): o integrador + o cliente final dele. Cotação do próprio admin:
+// só o cliente final — o nome do admin já vai como consultor, repetir confunde.
+export function clienteDaProposta(profile, kitData = {}, clienteFinal = kitData.clienteNome) {
+  const p = profile || {}
+  const local = { cidade: kitData.clienteCidade, uf: kitData.clienteUF }
+  if (p.role === 'admin') return { cliente: { nome: clienteFinal || '', ...local }, referenciaCliente: '' }
+  return {
+    cliente: { nome: p.nome, empresa: p.empresa, cnpj: p.cnpj, ...local },
+    referenciaCliente: clienteFinal && clienteFinal !== p.nome ? clienteFinal : '',
+  }
+}
+
 // Proposta unificada (item 35): várias cotações do mesmo cliente viram uma
 // proposta só — materiais somados por SAP, estrutura somada, e a lista dos
 // kits que entraram (número, resumo, valor de cada um).
@@ -230,8 +243,7 @@ export function proposalFromUnified(quotes, unified, { ownerProfile, tableInfo, 
     titulo: `${qs.length} kits · ${fmtNum(unified.totalKwp)} kWp`,
     validaAte: unified.validadeMinima,
     listaNome: tableInfo?.nome || '',
-    cliente: { nome: dono.nome, empresa: dono.empresa, cnpj: dono.cnpj, cidade: kd0.clienteCidade, uf: kd0.clienteUF },
-    referenciaCliente: referencias.join(', '),
+    ...clienteDaProposta(dono, kd0, referencias.join(', ')),
     freteNome: [...new Set(qs.map(q => q.frete_nome).filter(Boolean))].join(' / '),
     consultor: kd0.criadoPorAdminNome || '',
     kwp: unified.totalKwp,
@@ -272,12 +284,8 @@ export function proposalFromQuote(quote, { ownerProfile, tableInfo, condicoes, r
       emitidaEm: quote.updated_at || quote.created_at,
       validaAte: quote.valid_until,
       listaNome: tableInfo?.nome || '',
-      cliente: {
-        nome: profile.nome, empresa: profile.empresa, cnpj: profile.cnpj,
-        cidade: kitData.clienteCidade, uf: kitData.clienteUF,
-      },
+      ...clienteDaProposta(profile, kitData, ap.referenciaCliente || ''),
       titulo: ap.titulo || `${(kitData.origem || []).length} kits · ${fmtNum(quote.kwp)} kWp`,
-      referenciaCliente: ap.referenciaCliente || '',
       freteNome: quote.frete_nome,
       consultor: kitData.criadoPorAdminNome || '',
       kwp: quote.kwp,
@@ -301,13 +309,7 @@ export function proposalFromQuote(quote, { ownerProfile, tableInfo, condicoes, r
     emitidaEm: revision ? revision.data : (quote.updated_at || quote.created_at),
     validaAte: revision ? null : quote.valid_until,
     listaNome: tableInfo?.nome || '',
-    cliente: {
-      nome: profile.nome, empresa: profile.empresa, cnpj: profile.cnpj,
-      cidade: kitData.clienteCidade, uf: kitData.clienteUF,
-    },
-    // clienteNome é o cliente final do integrador — se for o próprio dono
-    // (cotação feita pelo admin pra cliente cadastrado), não repete.
-    referenciaCliente: kitData.clienteNome && kitData.clienteNome !== profile.nome ? kitData.clienteNome : '',
+    ...clienteDaProposta(profile, kitData),
     freteNome: revision ? revision.frete : quote.frete_nome,
     consultor: kitData.criadoPorAdminNome || '',
     kitData, kwp: quote.kwp,
