@@ -5,14 +5,15 @@ import { round2 } from './money'
 // laje, carport e as 54 variantes de solo (preço por Wp).
 import ESTRUTURAS from './estruturas.fixture.json'
 
-// Espelho de public.preco_item_catalogo (migration 20261201120000).
-// preco = data.preco (cheio, o que o app usa); precoColuna = coluna
-// numeric(12,2) que o servidor usa nos demais itens.
+// Espelho de public.preco_item_catalogo (migration 20261201130000):
+// preço CHEIO (data.preco = preco aqui, o mesmo que o app usa) em todos os
+// itens; Solo por Wp → por unidade. precoColuna = coluna numeric(12,2), só
+// usada na ordem de faixa (solo_faixa_rank).
 function precoServidor(pcp, kitData) {
   if (pcp.precoColuna == null) return null
   const wp = Number(kitData.panel?.potencia)
   if (/solo/i.test(pcp.tipo || '') && wp > 0) return round2(pcp.preco * wp + 3)
-  return pcp.precoColuna
+  return pcp.preco
 }
 const rankServidor = (r, panelQty) => soloFaixaRank({ ...r, preco: r.precoColuna }, panelQty)
 // save_quote_with_items: 1 linha do catálogo por SAP + nome, a de menor
@@ -67,10 +68,7 @@ describe('todas as estruturas: card = linha do kit = valor salvo', () => {
           const card = roof === 'Solo' ? soloTotal(resolverVarianteSolo(kit, panel, ESTRUTURAS, panelQty).preco, panel.potencia, qty) : round2(kit.preco * qty)
           const msg = `${kit.nome} · qtd ${qty}`
           expect(card, msg).toBe(linha)
-          if (roof === 'Solo') expect(salvar(item, kitData), msg).toBe(linha)
-          // demais: servidor usa o preço em centavos da coluna → no máx.
-          // meio centavo por unidade de diferença (arredondamento, não o bug)
-          else expect(Math.abs(salvar(item, kitData) - linha), msg).toBeLessThanOrEqual(0.005 * item.qty + 0.01)
+          expect(salvar(item, kitData), msg).toBe(linha)
         }
       }
     })
