@@ -33,3 +33,13 @@ export const FATOR_BASE = 0.63 * 0.92 * 0.95 * 0.93
 export function computeTotalFinal(subtotal, descontoPct = 0, fretePct = 1) {
   return round2((subtotal || 0) * FATOR_BASE * (1 - (Number(descontoPct) || 0) / 100) * (Number(fretePct) || 1))
 }
+
+// Preço unitário do item em centavos, como o servidor grava: o catálogo
+// guarda data.preco cheio (ex.: 936,0320…) e save_quote_with_items usa a
+// coluna preco numeric(12,2) (936,03). Somando o cheio, o total da tela saía
+// alguns centavos diferente do salvo em Minhas Cotações.
+export function comPrecoEmCentavos(item) {
+  const preco = item?.product?.preco
+  if (preco == null || preco === '') return item
+  return { ...item, product: { ...item.product, preco: round2(preco) } }
+}

@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase'
 import { notifyDescontoSolicitado } from '../lib/notify'
 import { normalizeSearch } from '../lib/text'
 import { regiaoFromUF, detectUF, isNordestePanel, fretePermitidoNordeste } from '../lib/regiao'
-import { round2, distributeTotal } from '../lib/money'
+import { round2, distributeTotal, comPrecoEmCentavos } from '../lib/money'
 import { markOnboardingStep, KIT_STEP_TOURS, getKitTourId, markTourSeen, shouldAutoShowTour, disableToursEverywhere } from '../lib/tour'
 import InfoTip from '../components/InfoTip'
 import GuidedTour from '../components/GuidedTour'
@@ -5059,7 +5059,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
       avulso: true,
       avulsoId: a.id,
     })),
-  ].filter(Boolean)
+  ].filter(Boolean).map(comPrecoEmCentavos) // preço em centavos, igual ao salvo
 
   // Fatores de precificação aplicados sobre o preço de tabela
   const F1 = 0.63   // Fator 1
