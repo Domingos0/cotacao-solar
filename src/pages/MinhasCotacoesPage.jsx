@@ -25,6 +25,7 @@ import { isUnificada, unificadaAtiva, numerosOrigem, textoFechamento, textoCance
 import { MOTIVOS_PERDA } from '../data/motivosPerda'
 import { getProductImage } from '../data/productImages'
 import { ESTADOS } from '../data/cidadesPorEstado'
+import { itemEstruturaSolo, soloPrecoUnit, soloQtdPar, resolverVarianteSolo } from '../lib/estruturaSolo'
 import {
   FileText, RefreshCw, Edit3, CheckCircle2, Clock, XCircle,
   Package, ChevronDown, ChevronUp, X, Printer, AlertTriangle,
@@ -601,7 +602,10 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
       !isMicro && !isBomb && kitData.monitorSAP && catalogProducts.find(p => p.codigo === kitData.monitorSAP) &&
         { label: 'Monitoramento', product: catalogProducts.find(p => p.codigo === kitData.monitorSAP), qty: 1, unit: 'un' },
       updatedData.wantsEstrutura && updatedData.estruturaKit && (updatedData.estruturaQty || 0) > 0 &&
-        { label: 'Estrutura de Fixação', product: updatedData.estruturaKit, qty: updatedData.estruturaQty, unit: 'kit' },
+        (updatedData.estruturaRoofType === 'Solo'
+          // Solo: preço do catálogo é por Wp — mesma regra do Monte seu Kit
+          ? itemEstruturaSolo(updatedData.estruturaKit, updatedData.panel, updatedData.estruturaQty, catalogProducts, updatedData.panelQty)
+          : { label: 'Estrutura de Fixação', product: updatedData.estruturaKit, qty: updatedData.estruturaQty, unit: 'kit' }),
       updatedData.wantsEstrutura && updatedData.estruturaKit3 && (updatedData.estruturaQty3 || 0) > 0 &&
         { label: 'Estrutura de Fixação', product: updatedData.estruturaKit3, qty: updatedData.estruturaQty3, unit: 'kit' },
       // Micro: 1 kit suporte SIW100G por microinversor (planilha WEG)
@@ -974,6 +978,10 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
                     {structKits.map(k => {
                       const isSel = struct.kit?.id === k.id
                       const unitsNeeded = Math.ceil((selPanel ? panelQty : kitData.panelQty || 1) / (k.potencia || 1))
+                      // Solo: preço do catálogo é por Wp → mostra o da unidade e a qtd par
+                      const solo = struct.roofType === 'Solo'
+                      const unMostra = solo ? soloPrecoUnit(resolverVarianteSolo(k, selPanel || kitData.panel, catalogProducts, selPanel ? panelQty : kitData.panelQty).preco, (selPanel || kitData.panel)?.potencia) : k.preco
+                      const qtdMostra = solo ? soloQtdPar(unitsNeeded) : unitsNeeded
                       return (
                         <button key={k.id} onClick={() => setStruct(s => ({ ...s, kit: k, qty: unitsNeeded }))}
                           className={`w-full text-left p-2.5 rounded-lg border-2 text-xs transition-all ${
@@ -985,8 +993,8 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
                             {isSel && <Check size={12} className="text-weg-blue shrink-0" />}
                           </div>
                           <div className="flex justify-between text-gray-400 mt-0.5">
-                            <span>{unitsNeeded} un · {fmt(k.preco)}/un</span>
-                            <span className="font-semibold">{fmt(k.preco * unitsNeeded)}</span>
+                            <span>{qtdMostra} un · {unMostra != null ? fmt(unMostra) : 'Sob consulta'}/un</span>
+                            <span className="font-semibold">{unMostra != null ? fmt(unMostra * qtdMostra) : '—'}</span>
                           </div>
                         </button>
                       )

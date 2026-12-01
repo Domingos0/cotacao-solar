@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import IsopletaSelector from '../components/IsopletaSelector'
 import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
+import { soloKitDisplayName, soloTotal, itemEstruturaSolo, resolverVarianteSolo, filtrarFaixaSolo } from '../lib/estruturaSolo'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
 import { useAuth } from '../context/AuthContext'
@@ -3909,24 +3910,7 @@ function computeOptimalMix(N) {
   return { n3: best?.n3 ?? 0, n4: best?.n4 ?? Math.ceil(N / 4) }
 }
 
-// Kits de Estrutura Solo costumam ter só 1 SKU por região (preço por Wp vale
-// pra qualquer módulo), mas o nome cadastrado traz o Wp/marca do módulo usado
-// quando o SKU foi criado (ex.: "Região 1 - ESP-30-G20 (610 Wp - BYD
-// Bifacial [FINAME])"). Isso deixava a descrição (e, no caso de haver mais
-// de um SKU compatível, a opção mostrada) presa na referência antiga mesmo
-// depois de trocar de módulo. Reescreve o trecho "(xxx Wp - MARCA...)" do
-// nome pra refletir o módulo realmente selecionado.
-function soloKitDisplayName(kit, panel) {
-  if (!kit?.nome) return kit?.nome
-  if (!panel?.potencia) return kit.nome
-  const brand = (panel.fabricante || '').trim()
-  const wpBrandText = `${panel.potencia} Wp${brand ? ` - ${brand}` : ''}`
-  if (/\(\s*\d+([.,]\d+)?\s*wp\b/i.test(kit.nome)) {
-    return kit.nome.replace(/\(\s*\d+([.,]\d+)?\s*wp\b[^)]*\)/i, `(${wpBrandText})`)
-  }
-  return kit.nome
-}
-
+// (nome exibido do Solo e a regra de preço: ver lib/estruturaSolo)
 const SOLO_REGIOES = ['Região 1', 'Região 2 e 3', 'Região 4 e 5']
 
 function StructureSection({ data, onChange, panelCount }) {
@@ -3948,20 +3932,8 @@ function StructureSection({ data, onChange, panelCount }) {
   const availableKits = useMemo(() => {
     if (!roofType) return []
 
-    // Solo: tratado separadamente para filtro Wp com fallback
-    if (roofType === 'Solo') {
-      const base = products.filter(p => {
-        if (!p.nome) return false
-        const nl = (p.nome || '').toLowerCase()
-        const tl = (p.tipo || '').toLowerCase()
-        if (!tl.includes('solo') && !nl.includes('região')) return false
-        if (!nl.startsWith(soloRegiao.toLowerCase())) return false
-        if (p.soloTier) {
-          const tier = panelCount <= 20 ? 'ate20' : 'acima20'
-          if (p.soloTier !== tier) return false
-        }
-        return true
-      })
+    // Solo: Wp/marca do módulo escolhido, com fallback pra região inteira
+    function filtrarSoloPorModulo(base) {
       // Filtra por Wp do painel — se nenhum bater, exibe todos da região/tier
       // (evita "Nenhum kit encontrado" quando a tabela importada tem painéis com Wp diferente)
       if (data.panel?.potencia && base.length > 0) {
@@ -3979,6 +3951,19 @@ function StructureSection({ data, onChange, panelCount }) {
         return wpFiltered.length > 0 ? wpFiltered : base
       }
       return base
+    }
+
+    // Solo: tratado separadamente para filtro Wp com fallback
+    if (roofType === 'Solo') {
+      const base = products.filter(p => {
+        if (!p.nome) return false
+        const nl = (p.nome || '').toLowerCase()
+        const tl = (p.tipo || '').toLowerCase()
+        if (!tl.includes('solo') && !nl.includes('região')) return false
+        return nl.startsWith(soloRegiao.toLowerCase())
+      })
+      // Faixa "até 20" / "acima de 20 módulos": 1 card por variante, da faixa certa
+      return filtrarSoloPorModulo(filtrarFaixaSolo(base, panelCount))
     }
 
     return products.filter(p => {
@@ -4409,11 +4394,9 @@ function StructureSection({ data, onChange, panelCount }) {
               // Solo: preço sempre usa qtd par (arredonda para cima)
               const soloQtyPar = autoQty % 2 === 0 ? autoQty : autoQty + 1
               const isSel = (data.estruturaKit?.id ?? selectedKitSingle?.id) === kit.id
-              // Solo: total = qtyPar × preco_por_Wp × Wp_do_painel
+              // Solo: mesma conta da linha do kit (preço/Wp × Wp + R$ 3) × qtd par
               const panelWp = data.panel?.potencia || null
-              const soloTotal = roofType === 'Solo' && kit.preco && panelWp
-                ? kit.preco * soloQtyPar * panelWp
-                : null
+              const soloTot = roofType === 'Solo' ? soloTotal(resolverVarianteSolo(kit, data.panel, products, panelCount).preco, panelWp, soloQtyPar) : null
               return (
                 <button
                   key={kit.id}
@@ -4438,7 +4421,7 @@ function StructureSection({ data, onChange, panelCount }) {
                         ? <p className="text-sm font-bold text-weg-blue">{kit.preco ? `R$${kit.preco.toFixed(2).replace('.',',')}/Wp` : 'Sob consulta'}</p>
                         : <p className="text-sm font-bold text-weg-blue">{kit.preco ? fmt(kit.preco) : 'Sob consulta'}</p>}
                       {roofType === 'Solo'
-                        ? soloTotal ? <p className="text-xs text-weg-orange font-semibold">{fmt(soloTotal)} total</p> : <p className="text-xs text-gray-400">{panelWp ? '' : 'Selecione painel'}</p>
+                        ? soloTot ? <p className="text-xs text-weg-orange font-semibold">{fmt(soloTot)} total</p> : <p className="text-xs text-gray-400">{panelWp ? '' : 'Selecione painel'}</p>
                         : kit.preco ? <p className="text-xs text-weg-orange font-semibold">{fmt(moneyMul(kit.preco, autoQty))} total</p> : null}
                     </div>
                     {isSel && <Check size={16} className="text-weg-blue shrink-0" />}
@@ -4453,9 +4436,7 @@ function StructureSection({ data, onChange, panelCount }) {
             const panelWp = data.panel?.potencia || null
             // Solo: preço sempre pela qtd par
             const soloQtyParAdj = qtySingle % 2 === 0 ? qtySingle : qtySingle + 1
-            const soloTotalAdj = roofType === 'Solo' && activeKit?.preco && panelWp
-              ? activeKit.preco * soloQtyParAdj * panelWp
-              : null
+            const soloTotalAdj = roofType === 'Solo' ? soloTotal(resolverVarianteSolo(activeKit, data.panel, products, panelCount)?.preco, panelWp, soloQtyParAdj) : null
             return (
               <div className="flex items-center gap-2 mt-2 bg-white rounded-xl p-2.5 border border-blue-200 flex-wrap gap-y-1">
                 <span className="text-xs text-gray-600 font-medium mr-1">Qtd:</span>
@@ -5033,20 +5014,9 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
 
     // Estrutura (todos os tipos) — kit 4-mod
     data.wantsEstrutura && data.estruturaKit && (data.estruturaQty || 0) > 0 && (() => {
-      const isSolo = data.estruturaRoofType === 'Solo'
-      const panelWp = data.panel?.potencia || 1
-      // Solo: qtd cobrada = par (arredonda para cima se ímpar); preço = preco/Wp × Wp_painel
-      const rawQty = data.estruturaQty || 1
-      const qty = isSolo ? (rawQty % 2 === 0 ? rawQty : rawQty + 1) : rawQty
-      const prod = isSolo
-        ? {
-            ...data.estruturaKit,
-            nome: soloKitDisplayName(data.estruturaKit, data.panel),
-            preco: round2(data.estruturaKit.preco * panelWp + 3),
-            precoFrete: round2((data.estruturaKit.precoFrete || data.estruturaKit.preco) * panelWp + 3),
-          }
-        : data.estruturaKit
-      return { label: 'Estrutura de Fixação', product: prod, qty, unit: isSolo ? 'un' : 'kit' }
+      // Solo: preço/Wp → preço por unidade e qtd par (regra em lib/estruturaSolo)
+      if (data.estruturaRoofType === 'Solo') return itemEstruturaSolo(data.estruturaKit, data.panel, data.estruturaQty, products, panelCount)
+      return { label: 'Estrutura de Fixação', product: data.estruturaKit, qty: data.estruturaQty, unit: 'kit' }
     })(),
     // Estrutura — kit 3-mod (mixed selection)
     data.wantsEstrutura && data.estruturaKit3 && (data.estruturaQty3 || 0) > 0 &&

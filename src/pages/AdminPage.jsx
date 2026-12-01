@@ -168,6 +168,7 @@ function parseComposicaoPrecos(workbook, mustIncludeSAPs = new Set()) {
 
   const products = []
   let currentCat = ''
+  let soloTier = null   // estrutura solo: faixa "até 20" / "Acima de 20 módulos" (col F)
   let tableName = null
   let nextId = Date.now()
 
@@ -181,6 +182,7 @@ function parseComposicaoPrecos(workbook, mustIncludeSAPs = new Set()) {
     // ── Cabeçalho de seção: coluna SAP contém "Item SAP" (texto literal) ──
     if (/^item\s*sap$/i.test(colSAP)) {
       currentCat = mapSectionToCategory(colA)
+      soloTier = null
       // Tenta capturar o nome da tabela em colunas à direita (col I-N)
       if (!tableName) {
         for (let ci = 8; ci <= 16; ci++) {
@@ -210,6 +212,13 @@ function parseComposicaoPrecos(workbook, mustIncludeSAPs = new Set()) {
     // Pula linhas de preço por Wp/Wc (estrutura solo): preço < 5 → R$/unidade
     // Exceção: SAPs de fixedProducts sempre importados independente do preço
     if (preco < 5 && !mustIncludeSAPs.has(sap)) continue
+
+    // Solo: a col F marca o início de cada faixa ("até 20 módulos" e
+    // "Acima de 20 módulos") e fica vazia nas linhas seguintes do bloco
+    if (typeof row[5] === 'string') {
+      if (/at[ée]\s*20/i.test(row[5])) soloTier = 'ate20'
+      else if (/acima\s*de\s*20/i.test(row[5])) soloTier = 'acima20'
+    }
 
     const precoFrete = toNum(row[4])
     const potRaw     = typeof row[5] === 'number' ? row[5] : toNum(row[5])
@@ -257,6 +266,7 @@ function parseComposicaoPrecos(workbook, mustIncludeSAPs = new Set()) {
       descricao:       [tipo, potencia ? `${potencia} ${unidPot}` : ''].filter(Boolean).join(' — '),
       specs:           { ...(potencia ? { Potência: `${potencia} ${unidPot}` } : {}), Tipo: tipo },
     }
+    if (/solo/i.test(tipo) && soloTier) produto.soloTier = soloTier
     if (entradas  != null) produto.entradas  = entradas
     if (disjuntor != null) produto.disjuntor = disjuntor
 
@@ -5677,8 +5687,10 @@ function AdminDashboard({ onLoadQuote }) {
     fixedProducts.forEach(fp => { sapCountInFixed[fp.codigo] = (sapCountInFixed[fp.codigo] || 0) + 1 })
     const updatedFixed = fixedProducts.map(fp => {
       const isDupSAP = sapCountInFixed[fp.codigo] > 1
+      // Solo: mesmo nome nas duas faixas — casa também a faixa (soloTier)
+      const mesmaFaixa = imp => !imp.soloTier || !fp.soloTier || imp.soloTier === fp.soloTier
       const match = isDupSAP
-        ? imported.find(imp => imp.codigo === fp.codigo && imp.nome === fp.nome)
+        ? imported.find(imp => imp.codigo === fp.codigo && imp.nome === fp.nome && mesmaFaixa(imp))
         : (imported.find(imp => imp.codigo === fp.codigo && imp.nome === fp.nome) || imported.find(imp => imp.codigo === fp.codigo))
       return match ? { ...fp, preco: match.preco, precoFrete: match.precoFrete } : fp
     })
