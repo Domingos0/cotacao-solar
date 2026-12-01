@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { round2, distributeTotal, computeTotalFinal, FATOR_BASE, comPrecoEmCentavos } from './money'
+import { round2, distributeTotal, computeTotalFinal, FATOR_BASE } from './money'
 
 describe('round2', () => {
   it('arredonda .005 pra cima (sem erro de ponto flutuante)', () => {
@@ -43,19 +43,5 @@ describe('computeTotalFinal', () => {
   })
   it('aplica o frete por cima', () => {
     expect(computeTotalFinal(1000, 0, 1.05)).toBe(round2(1000 * FATOR_BASE * 1.05))
-  })
-})
-
-describe('comPrecoEmCentavos', () => {
-  it('arredonda o preço do produto a centavos e preserva o resto', () => {
-    const it0 = { label: 'X', qty: 2, product: { nome: 'K', preco: 936.0320243691023, codigo: '1' } }
-    const r = comPrecoEmCentavos(it0)
-    expect(r.product.preco).toBe(936.03)
-    expect(r.product.nome).toBe('K')
-    expect(it0.product.preco).toBe(936.0320243691023)
-  })
-  it('sem preço fica igual', () => {
-    const it0 = { product: { nome: 'K', preco: null } }
-    expect(comPrecoEmCentavos(it0)).toBe(it0)
   })
 })

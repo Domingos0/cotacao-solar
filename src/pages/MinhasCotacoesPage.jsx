@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase'
 import { notifyDescontoSolicitado, notifyPrecoTravado } from '../lib/notify'
 import { KIT_ROLE, CATEGORIES, effectiveEstoque } from '../data/products'
 import { isNordestePanel, fretePermitidoNordeste } from '../lib/regiao'
-import { round2, distributeTotal, computeTotalFinal, comPrecoEmCentavos } from '../lib/money'
+import { round2, distributeTotal, computeTotalFinal } from '../lib/money'
 import ProposalOutput from '../components/ProposalOutput'
 import { proposalFromQuote, proposalFromUnified } from '../lib/proposal'
 import { buildUnifiedProposal } from '../lib/unifyQuotes'
@@ -629,7 +629,7 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
         product: { nome: a.nome, codigo: a.codigo || '—', preco: a.preco },
         qty: a.qty, unit: a.unit,
       })),
-    ].filter(Boolean).map(comPrecoEmCentavos) // preço em centavos, igual ao salvo
+    ].filter(Boolean)
 
     // Desconto DA COTAÇÃO (pode ser o desconto específico que o admin deu
     // ao montar o kit) — não o desconto global da tabela.
