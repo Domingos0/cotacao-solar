@@ -353,7 +353,10 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
     inclSurgeDC:    kitData.inclSurgeDC    ?? isBomb,
       surgeDCQty:     kitData.surgeDCQty     ?? 1,
       inclBreaker:    kitData.inclBreaker    ?? true,
-      breakerQty:     kitData.breakerQty     ?? def.breakerQty,
+      // qtd salva na cotação (linha do disjuntor) antes do cálculo padrão
+      breakerQty:     kitData.breakerQty
+        ?? (Number((quote.quote_items || []).find(it => /disjuntor/i.test(it.label || ''))?.qty) || null)
+        ?? def.breakerQty,
     }
   }
   const [acc, setAcc] = useState(initAcc)
@@ -442,6 +445,30 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
        catalogProducts.find(p => p.kitRole === KIT_ROLE.BREAKER && (p.nome || '').includes(invDis)) ||
        byRole(KIT_ROLE.BREAKER))
     : byRole(KIT_ROLE.BREAKER))
+
+  // Disjuntor(es) do kit SALVO: enquanto o inversor não muda na revisão, a
+  // revisão mantém exatamente o que saiu do Monte seu Kit (mix com vários
+  // disjuntores, tabela de micro, escolha manual). Antes recalculava por uma
+  // regra simplificada e trocava o disjuntor sozinho (ex.: no mix pegava o
+  // 1º disjuntor do catálogo).
+  const idInv = i => i?.id ?? i?.codigo ?? null
+  const assinaturaInv = list => JSON.stringify((list || []).map(e => [idInv(e.inverter), e.qty]))
+  const inversorAlterado = mixMode
+    ? assinaturaInv(mixList) !== assinaturaInv(kitData.inverters)
+    : idInv(selInv) !== idInv(kitData.inverter)
+  const disjuntoresSalvos = (quote.quote_items || [])
+    .filter(it => /disjuntor/i.test(it.label || '') && Number(it.qty) > 0)
+    .map(it => {
+      const cat = catalogProducts.find(p => String(p.codigo) === String(it.codigo_sap) && p.nome === it.produto)
+        || catalogProducts.find(p => String(p.codigo) === String(it.codigo_sap) && p.kitRole === KIT_ROLE.BREAKER)
+      return {
+        label: it.label || 'Minidisjuntor CA',
+        product: cat || { nome: it.produto, codigo: it.codigo_sap, preco: Number(it.preco_unit) || 0 },
+        qty: Number(it.qty),
+        unit: it.unit || 'un',
+      }
+    })
+  const manterDisjuntores = !inversorAlterado && disjuntoresSalvos.length > 0
 
   // Micro no telhado metálico: kits próprios WEG "p/ N Módulos (Microinversor)"
   const perfisMetalico = isMicro ? [...MICRO_PERFIS, ...METALICO_PERFIS] : METALICO_PERFIS
@@ -595,8 +622,12 @@ export function InlineEditor({ quote, onApply, onCancel, initialPanel, saving = 
         { label: 'Cabo CC Vermelho (+)', product: cablePosP, qty: acc.cablePosMeters, unit: 'm' },
       !isMicro && acc.cableNegMeters > 0 && cableNegP &&
         { label: 'Cabo CC Preto (–)', product: cableNegP, qty: acc.cableNegMeters, unit: 'm' },
-      !isBomb && acc.inclBreaker && breakerP &&
-        { label: 'Minidisjuntor CA', product: breakerP, qty: acc.breakerQty, unit: 'un' },
+      ...(!isBomb && acc.inclBreaker
+        ? (manterDisjuntores
+            // 1 disjuntor salvo: a qtd segue o ajuste da tela; vários (mix): os salvos
+            ? (disjuntoresSalvos.length === 1 ? [{ ...disjuntoresSalvos[0], qty: acc.breakerQty }] : disjuntoresSalvos)
+            : (breakerP ? [{ label: 'Minidisjuntor CA', product: breakerP, qty: acc.breakerQty, unit: 'un' }] : []))
+        : []),
       // Monitoramento (obrigatório On-Grid/Híbrido) — não editável nesta tela,
       // só preservado pra não sumir da cotação ao salvar qualquer outra alteração.
       !isMicro && !isBomb && kitData.monitorSAP && catalogProducts.find(p => p.codigo === kitData.monitorSAP) &&
