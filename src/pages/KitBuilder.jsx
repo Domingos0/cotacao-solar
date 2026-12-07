@@ -1339,7 +1339,7 @@ function Step1({ data, onChange }) {
         </div>
 
         {/* Client info */}
-        <div className="border-t border-gray-100 mt-6 pt-5">
+        <div id="kit-cliente" className="border-t border-gray-100 mt-6 pt-5">
           <h4 className="text-xs font-semibold text-gray-500 uppercase mb-3 flex items-center gap-1">
             <User size={12} /> Informações do cliente (opcional)
           </h4>
@@ -5460,9 +5460,15 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
               ['⚡ Inversor', 4],
               ...(isHybrid ? [['🔋 Bateria', 5]] : []),
               ['🔧 Acessórios / estrutura', isHybrid ? 6 : 5],
-              ['👤 Cliente', 2],
-            ].map(([rot, passo]) => (
-              <button key={rot} onClick={() => { onGoToStep?.(passo); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+              // Bombeamento não tem campos de cliente no passo de dimensionamento
+              ...(data.kitType !== 'bombeamento' ? [['👤 Cliente', 2, 'kit-cliente']] : []),
+            ].map(([rot, passo, ancora]) => (
+              <button key={rot} onClick={() => {
+                onGoToStep?.(passo)
+                // Cliente: desce até os campos do cliente (ficam abaixo da potência)
+                if (ancora) setTimeout(() => document.getElementById(ancora)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
+                else window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
                 className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
                 {rot}
               </button>
