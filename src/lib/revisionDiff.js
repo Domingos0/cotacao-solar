@@ -55,3 +55,39 @@ export function revisaoMudou({ itensAntes = [], itensDepois = [], totalAntes = 0
     || String(freteAntes || '') !== String(freteDepois || '')
     || norm(clienteAntes) !== norm(clienteDepois)
 }
+
+// "O que mudou" na revisão, em linguagem de cliente: troca de produto
+// ("Inversor: A → B"), quantidade, item incluído/retirado. Mudança só de
+// preço (lista de preços nova) não vira linha — é contada à parte.
+// tipo: 'trocou' | 'qtd' | 'incluiu' | 'retirou'
+export function mudancasDaRevisao(antes = [], depois = []) {
+  const chave = i => `${i.label || ''}|${i.produto || ''}`
+  const mapA = new Map(), mapB = new Map()
+  for (const i of antes || []) mapA.set(chave(i), i)
+  for (const i of depois || []) mapB.set(chave(i), i)
+  const linhas = []
+  let precosAtualizados = 0
+  const soAntes = [], soDepois = []
+  for (const [k, a] of mapA) {
+    const b = mapB.get(k)
+    if (!b) { soAntes.push(a); continue }
+    if (Number(a.qty) !== Number(b.qty)) {
+      linhas.push({ tipo: 'qtd', label: a.label, produto: a.produto, de: Number(a.qty), para: Number(b.qty), unit: b.unit || a.unit || '' })
+    } else if (Math.round(Number(a.preco_unit || 0) * 100) !== Math.round(Number(b.preco_unit || 0) * 100)) {
+      precosAtualizados++
+    }
+  }
+  for (const [k, b] of mapB) if (!mapA.has(k)) soDepois.push(b)
+  // mesmo rótulo saiu um produto e entrou outro → "trocou"
+  for (const a of soAntes) {
+    const idx = soDepois.findIndex(b => b.label === a.label)
+    if (idx >= 0) {
+      const b = soDepois.splice(idx, 1)[0]
+      linhas.push({ tipo: 'trocou', label: a.label, de: a.produto, para: b.produto, deQtd: Number(a.qty), paraQtd: Number(b.qty), unit: b.unit || '' })
+    } else {
+      linhas.push({ tipo: 'retirou', label: a.label, produto: a.produto, qtd: Number(a.qty), unit: a.unit || '' })
+    }
+  }
+  for (const b of soDepois) linhas.push({ tipo: 'incluiu', label: b.label, produto: b.produto, qtd: Number(b.qty), unit: b.unit || '' })
+  return { linhas, precosAtualizados }
+}

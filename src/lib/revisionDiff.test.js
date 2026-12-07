@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { diffRevisions, revisaoMudou } from './revisionDiff'
+import { diffRevisions, revisaoMudou, mudancasDaRevisao } from './revisionDiff'
 
 describe('diffRevisions', () => {
   const revA = {
@@ -79,5 +79,34 @@ describe('revisaoMudou', () => {
     expect(revisaoMudou({ ...base, freteDepois: 'CIF Norte' })).toBe(true)
     expect(revisaoMudou({ ...base, totalDepois: 1100 })).toBe(true)
     expect(revisaoMudou({ ...base, clienteDepois: ['Maria', 'PA', ''] })).toBe(true)
+  })
+})
+
+describe('mudancasDaRevisao', () => {
+  const antes = [
+    { label: 'Módulo Fotovoltaico', produto: 'LONGI 630', qty: 8, unit: 'un', preco_unit: 1586.42 },
+    { label: 'Inversor Solar', produto: 'SIW200G M050', qty: 1, unit: 'un', preco_unit: 5486.38 },
+    { label: 'Protetor de Surto CA', produto: 'SPW02', qty: 2, unit: 'un', preco_unit: 90 },
+    { label: 'Minidisjuntor CA', produto: 'MDWP-C40-2', qty: 1, unit: 'un', preco_unit: 69 },
+  ]
+  it('sem mudança nenhuma', () => {
+    expect(mudancasDaRevisao(antes, antes)).toEqual({ linhas: [], precosAtualizados: 0 })
+  })
+  it('troca, quantidade, incluiu, retirou e preço à parte', () => {
+    const depois = [
+      { ...antes[0], qty: 10 },
+      { ...antes[1], produto: 'SIW200G M060' },
+      { ...antes[2], preco_unit: 95 },
+      { label: 'Monitoramento', produto: 'Gateway', qty: 1, unit: 'un', preco_unit: 400 },
+    ]
+    const r = mudancasDaRevisao(antes, depois)
+    expect(r.precosAtualizados).toBe(1)
+    expect(r.linhas).toEqual(expect.arrayContaining([
+      expect.objectContaining({ tipo: 'qtd', label: 'Módulo Fotovoltaico', de: 8, para: 10 }),
+      expect.objectContaining({ tipo: 'trocou', label: 'Inversor Solar', de: 'SIW200G M050', para: 'SIW200G M060' }),
+      expect.objectContaining({ tipo: 'incluiu', label: 'Monitoramento' }),
+      expect.objectContaining({ tipo: 'retirou', label: 'Minidisjuntor CA' }),
+    ]))
+    expect(r.linhas).toHaveLength(4)
   })
 })
