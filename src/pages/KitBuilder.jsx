@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import IsopletaSelector from '../components/IsopletaSelector'
 import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
 import { soloKitDisplayName, soloTotal, itemEstruturaSolo, resolverVarianteSolo, filtrarFaixaSolo } from '../lib/estruturaSolo'
-import { revisaoMudou, mudancasDaRevisao } from '../lib/revisionDiff'
+import { revisaoMudou } from '../lib/revisionDiff'
 import { atualizarProdutosDoKit } from '../lib/kitCatalogoAtual'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
@@ -4690,20 +4690,6 @@ function EstudoPrintContent({ resumo, tableInfo }) {
 }
 
 // ─── Step 6: Resumo / Orçamento ──────────────────────────────────────────────
-// Etapa numerada do quadro de revisão (fora do Step5: componente criado na
-// renderização remonta a cada tecla e o campo de motivo perderia o foco)
-function EtapaRevisao({ n, titulo, children }) {
-  return (
-    <div className="flex gap-3">
-      <span className="shrink-0 w-6 h-6 rounded-full bg-weg-blue text-white text-xs font-bold flex items-center justify-center mt-0.5">{n}</span>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold text-gray-900">{titulo}</p>
-        {children}
-      </div>
-    </div>
-  )
-}
-
 function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, onGoToQuotes, onGoToStep, isHybrid = false }) {
   const { freteOpcoes, desconto: globalDesconto, condicoes, datasheetsByLinha } = useProducts()
   const { session, isAdmin, profile } = useAuth()
@@ -4785,17 +4771,6 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
   const [saveError,  setSaveError]  = useState(null)
   const [savedId, setSavedId] = useState(initialSavedId || null)
   const [motivoRevisao, setMotivoRevisao] = useState('')
-  // Revisão: a versão salva (itens + total) pra mostrar "o que mudou"
-  const emRevisao = !!(initialSavedId && data.numero_orcamento)
-  const [salvoAntes, setSalvoAntes] = useState(null)
-  const carregarSalvo = useCallback(() => {
-    if (!initialSavedId) return
-    supabase.from('quotes')
-      .select('total_final, frete_nome, quote_items(label, produto, codigo_sap, qty, unit, preco_unit, ordem)')
-      .eq('id', initialSavedId).single()
-      .then(({ data: q }) => { if (q) setSalvoAntes(q) })
-  }, [initialSavedId])
-  useEffect(() => { carregarSalvo() }, [carregarSalvo])
 
   // ── Solicitar desconto ──
   const [showDiscountModal, setShowDiscountModal] = useState(false)
@@ -5474,107 +5449,38 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         </div>
       </div>
 
-      {/* Revisão em 4 etapas: o que alterar → alterar → conferir → salvar */}
-      {session && emRevisao && (() => {
-        const itensAgora = buildItems()
-        const { linhas, precosAtualizados } = salvoAntes
-          ? mudancasDaRevisao(salvoAntes.quote_items || [], itensAgora)
-          : { linhas: [], precosAtualizados: 0 }
-        const totalAntes = Number(salvoAntes?.total_final) || 0
-        const deltaTotal = round2(totalFinal - totalAntes)
-        const freteMudou = salvoAntes && (salvoAntes.frete_nome || '') !== (freteOpcao.nome || '')
-        const nadaMudou = salvoAntes && !linhas.length && !freteMudou && Math.abs(deltaTotal) < 0.05
-        const qtdTxt = (q, u) => `${q} ${u || ''}`.trim()
-        return (
-          <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 print:hidden space-y-4">
-            <div>
-              <p className="text-base font-bold text-blue-900">✏️ Revisar {data.numero_orcamento}</p>
-              <p className="text-xs text-blue-800/80">Versão atual: Rev. {data.revisao || 0}. Siga as etapas abaixo — a versão anterior fica guardada no histórico.</p>
-            </div>
-
-            <EtapaRevisao n={1} titulo="O que você quer alterar?">
-              <div className="flex flex-wrap gap-2 mt-2">
-                {[
-                  ['☀️ Módulos', 3],
-                  ['⚡ Inversor', 4],
-                  ...(isHybrid ? [['🔋 Bateria', 5]] : []),
-                  ['🔧 Acessórios / estrutura', isHybrid ? 6 : 5],
-                  // Bombeamento não tem campos de cliente no passo de dimensionamento
-                  ...(data.kitType !== 'bombeamento' ? [['👤 Cliente', 2, 'kit-cliente']] : []),
-                ].map(([rot, passo, ancora]) => (
-                  <button key={rot} onClick={() => {
-                    onGoToStep?.(passo)
-                    // Cliente: desce até os campos do cliente (ficam abaixo da potência)
-                    if (ancora) setTimeout(() => document.getElementById(ancora)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
-                    else window.scrollTo({ top: 0, behavior: 'smooth' })
-                  }}
-                    className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
-                    {rot}
-                  </button>
-                ))}
-                <button onClick={() => document.getElementById('kit-frete')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                  className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
-                  🚚 Frete
-                </button>
-              </div>
-            </EtapaRevisao>
-
-            <EtapaRevisao n={2} titulo="Faça a alteração">
-              <p className="text-xs text-gray-600 mt-0.5">O botão leva ao passo certo, já com o kit atual marcado. Troque o que precisar e clique em <strong>Ir para o Resumo</strong> (faixa azul no topo).</p>
-            </EtapaRevisao>
-
-            <EtapaRevisao n={3} titulo="Confira o que mudou">
-              <div className="mt-2 bg-white rounded-xl border border-blue-100 px-3 py-2.5 text-sm space-y-1">
-                {!salvoAntes && <p className="text-gray-400 text-xs">Carregando a versão salva…</p>}
-                {nadaMudou && <p className="text-gray-500 text-xs">Nada mudou ainda em relação à Rev. {data.revisao || 0}.</p>}
-                {linhas.map((l, i) => (
-                  <p key={i} className="text-gray-700">
-                    {l.tipo === 'trocou' && <><span className="font-semibold">{l.label}:</span> {l.de} <span className="text-weg-blue font-bold">→</span> <strong>{l.para}</strong>{l.deQtd !== l.paraQtd ? ` (${qtdTxt(l.deQtd, l.unit)} → ${qtdTxt(l.paraQtd, l.unit)})` : ''}</>}
-                    {l.tipo === 'qtd' && <><span className="font-semibold">{l.label}:</span> {qtdTxt(l.de, l.unit)} <span className="text-weg-blue font-bold">→</span> <strong>{qtdTxt(l.para, l.unit)}</strong></>}
-                    {l.tipo === 'incluiu' && <><span className="text-green-700 font-bold">+ Incluído:</span> {l.label} · {l.produto} ({qtdTxt(l.qtd, l.unit)})</>}
-                    {l.tipo === 'retirou' && <><span className="text-red-600 font-bold">− Retirado:</span> {l.label} · {l.produto} ({qtdTxt(l.qtd, l.unit)})</>}
-                  </p>
-                ))}
-                {freteMudou && <p className="text-gray-700"><span className="font-semibold">Frete:</span> {salvoAntes.frete_nome || '—'} <span className="text-weg-blue font-bold">→</span> <strong>{freteOpcao.nome}</strong></p>}
-                {precosAtualizados > 0 && <p className="text-xs text-gray-500">{precosAtualizados} {precosAtualizados === 1 ? 'item com preço atualizado' : 'itens com preço atualizado'} pela lista vigente.</p>}
-                {salvoAntes && !nadaMudou && (
-                  <p className="pt-1.5 mt-1 border-t border-gray-100 text-gray-800">
-                    Total: {fmt(totalAntes)} <span className="text-weg-blue font-bold">→</span> <strong>{fmt(totalFinal)}</strong>
-                    {totalAntes > 0 && Math.abs(deltaTotal) >= 0.05 && (
-                      <span className={`ml-1.5 text-xs font-bold ${deltaTotal > 0 ? 'text-red-600' : 'text-green-700'}`}>
-                        ({deltaTotal > 0 ? '+' : '−'}{fmt(Math.abs(deltaTotal))} · {deltaTotal > 0 ? '+' : '−'}{Math.abs((deltaTotal / totalAntes) * 100).toFixed(1).replace('.', ',')}%)
-                      </span>
-                    )}
-                  </p>
-                )}
-              </div>
-            </EtapaRevisao>
-
-            <EtapaRevisao n={4} titulo="Salve a revisão">
-              <input
-                type="text"
-                value={motivoRevisao}
-                onChange={e => setMotivoRevisao(e.target.value)}
-                placeholder="Motivo (opcional) — ex.: cliente pediu outro inversor"
-                className="mt-2 w-full text-sm border border-blue-200 rounded-lg px-3 py-2 bg-white"
-              />
-              <button
-                onClick={async () => {
-                  const qid = await saveQuote()
-                  if (qid) { carregarSalvo(); setShowPrintedScreen(true) }
-                }}
-                disabled={saveStatus === 'saving' || nadaMudou}
-                className="mt-2 btn-primary flex items-center gap-2 px-5 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saveStatus === 'saving'
-                  ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Salvando…</>
-                  : <><Save size={16} /> Salvar como Rev. {(data.revisao || 0) + 1}</>}
+      {/* Revisão: o que o cliente quer alterar — leva direto ao passo certo */}
+      {session && initialSavedId && data.numero_orcamento && (
+        <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 print:hidden">
+          <p className="text-sm font-bold text-blue-900">✏️ Revisando {data.numero_orcamento} (Rev. {data.revisao || 0})</p>
+          <p className="text-sm text-blue-900 mt-0.5">O que você quer alterar?</p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {[
+              ['☀️ Módulos', 3],
+              ['⚡ Inversor', 4],
+              ...(isHybrid ? [['🔋 Bateria', 5]] : []),
+              ['🔧 Acessórios / estrutura', isHybrid ? 6 : 5],
+              // Bombeamento não tem campos de cliente no passo de dimensionamento
+              ...(data.kitType !== 'bombeamento' ? [['👤 Cliente', 2, 'kit-cliente']] : []),
+            ].map(([rot, passo, ancora]) => (
+              <button key={rot} onClick={() => {
+                onGoToStep?.(passo)
+                // Cliente: desce até os campos do cliente (ficam abaixo da potência)
+                if (ancora) setTimeout(() => document.getElementById(ancora)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
+                else window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+                className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
+                {rot}
               </button>
-              {nadaMudou && <p className="text-xs text-gray-500 mt-1">Altere algo nas etapas 1 e 2 para poder salvar uma nova revisão.</p>}
-            </EtapaRevisao>
+            ))}
+            <button onClick={() => document.getElementById('kit-frete')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
+              🚚 Frete
+            </button>
           </div>
-        )
-      })()}
+          <p className="text-xs text-blue-800/80 mt-3">Depois de alterar, avance até este Resumo e clique em <strong>Salvar revisão</strong> (lá embaixo). Se nada mudar, a cotação continua na Rev. {data.revisao || 0}.</p>
+        </div>
+      )}
 
       {/* Freight control — hidden on print */}
       <div id="kit-frete" className="print:hidden max-w-sm mx-auto">
@@ -6323,6 +6229,22 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         <div className="max-w-3xl mx-auto bg-yellow-50 border border-yellow-200 rounded-xl px-5 py-3 print:hidden flex items-center gap-2 text-sm text-yellow-800">
           <Clock size={16} className="shrink-0" />
           <span>Solicitação de desconto enviada — aguardando resposta do administrador.</span>
+        </div>
+      )}
+
+      {/* ── Revisão de cotação salva (aberta por "Revisar / Alterar kit") ── */}
+      {session && initialSavedId && data.numero_orcamento && (
+        <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 print:hidden space-y-2">
+          <p className="text-sm text-blue-900">
+            Ao salvar, as alterações viram a <strong>Rev. {(data.revisao || 0) + 1}</strong> de {data.numero_orcamento}. As revisões anteriores ficam no histórico para comparar e reimprimir.
+          </p>
+          <input
+            type="text"
+            value={motivoRevisao}
+            onChange={e => setMotivoRevisao(e.target.value)}
+            placeholder="Motivo da revisão (opcional) — ex.: cliente pediu outro inversor"
+            className="w-full text-sm border border-blue-200 rounded-lg px-3 py-2 bg-white"
+          />
         </div>
       )}
 
