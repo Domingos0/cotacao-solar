@@ -3,6 +3,7 @@ import IsopletaSelector from '../components/IsopletaSelector'
 import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
 import { soloKitDisplayName, soloTotal, itemEstruturaSolo, resolverVarianteSolo, filtrarFaixaSolo } from '../lib/estruturaSolo'
 import { revisaoMudou } from '../lib/revisionDiff'
+import { atualizarProdutosDoKit } from '../lib/kitCatalogoAtual'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
 import { useAuth } from '../context/AuthContext'
@@ -6337,7 +6338,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
 
 // ─── Main KitBuilder ─────────────────────────────────────────────────────────
 export default function KitBuilder({ initialData, initialSavedId, onGoToQuotes, onBackToEstudo, tourTrigger } = {}) {
-  const { catalogProducts: products, tableInfo } = useProducts()
+  const { catalogProducts: products, tableInfo, catalogLoading } = useProducts()
   const { isAdmin: isAdminTop, session: sessionTop } = useAuth()
   // Se carregado a partir de uma cotação salva, começa no step resumo; se
   // veio da página de Estudo (dimensionamento de bateria — só admin) e quem
@@ -6355,6 +6356,16 @@ export default function KitBuilder({ initialData, initialSavedId, onGoToQuotes, 
     : 1
   const [step, setStep] = useState(initStep)
   const [data, setData] = useState(initialData || { mode: 'potencia', hsp: SUN_HOURS })
+
+  // Cotação aberta aqui (revisão / duplicar): produtos guardados no kit_data
+  // trazem o preço antigo — atualiza pelo catálogo atual assim que ele
+  // carregar, pra o resumo bater com o que o servidor salva.
+  const produtosAtualizadosRef = useRef(false)
+  useEffect(() => {
+    if (!initialData || produtosAtualizadosRef.current || catalogLoading || !products?.length) return
+    produtosAtualizadosRef.current = true
+    setData(d => atualizarProdutosDoKit(d, products))
+  }, [initialData, catalogLoading, products])
 
   const hsp = data.hsp || SUN_HOURS
   const targetKwp = data.mode === 'consumo'
