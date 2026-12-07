@@ -41,3 +41,17 @@ export function diffRevisions(revA, revB) {
     freteChanged: (revA?.frete || '—') !== (revB?.frete || '—'),
   }
 }
+
+// O kit mudou em relação à cotação salva? (vira revisão nova só se mudou —
+// reimprimir/reenviar não deve criar Rev.). Compara itens (rótulo, produto,
+// SAP, qtd), total (tolerância de centavos), frete e dados do cliente.
+export function revisaoMudou({ itensAntes = [], itensDepois = [], totalAntes = 0, totalDepois = 0,
+  freteAntes = '', freteDepois = '', clienteAntes = [], clienteDepois = [] } = {}) {
+  const ass = list => JSON.stringify((list || []).map(i =>
+    [i.label || '', i.produto || '', String(i.codigo_sap ?? ''), Number(i.qty) || 0]))
+  const norm = arr => JSON.stringify((arr || []).map(v => String(v ?? '').trim()))
+  return ass(itensAntes) !== ass(itensDepois)
+    || Math.abs((Number(totalAntes) || 0) - (Number(totalDepois) || 0)) > 0.05
+    || String(freteAntes || '') !== String(freteDepois || '')
+    || norm(clienteAntes) !== norm(clienteDepois)
+}

@@ -19,7 +19,7 @@ import { checkUnifyCnpj, groupQuotesByClient } from '../lib/unifyQuotes'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { parseStockPdfLines, produtosParaRevisar, diasAtePrevisao, textoAlertaPrevisao } from '../lib/stockForecast'
 import kitCompositions from '../data/kitCompositions.json'
-import { InlineEditor, UnifiedProposalModal } from './MinhasCotacoesPage'
+import { UnifiedProposalModal } from './MinhasCotacoesPage'
 import QuotesCompareModal from '../components/QuotesCompareModal'
 import ListaNovaModal, { ListaNovaBadge } from '../components/ListaNovaPreview'
 import { loadListaInfo, listaDesatualizada } from '../lib/listaPrecos'
@@ -2371,21 +2371,10 @@ function QuoteManagement({ onLoadQuote }) {
   const [rejectSending, setRejectSending] = useState(false)
   const [printingQuote, setPrintingQuote] = useState(null)
   const [sharingQuote, setSharingQuote] = useState(null)
-  const [revisingQuote, setRevisingQuote] = useState(null)
   const [compareRevs, setCompareRevs] = useState(null) // { a, b } — item 34
-  const [revisingSaving, setRevisingSaving] = useState(false)
-  const [revisingError, setRevisingError]   = useState('')
   const [actionError, setActionError] = useState('')
   const flashActionError = (msg) => { setActionError(msg); setTimeout(() => setActionError(''), 6000) }
-  const [revisingSuccessData, setRevisingSuccessData] = useState(null)
-  const [revisingCountdown, setRevisingCountdown] = useState(4)
 
-  useEffect(() => {
-    if (!revisingSuccessData) return
-    if (revisingCountdown <= 0) { setRevisingSuccessData(null); setRevisingQuote(null); return }
-    const id = setTimeout(() => setRevisingCountdown(c => c - 1), 1000)
-    return () => clearTimeout(id)
-  }, [revisingSuccessData, revisingCountdown])
 
 
   const fetchQuotes = async (silent = false) => {
@@ -2548,69 +2537,6 @@ function QuoteManagement({ onLoadQuote }) {
     if (locked) { try { notifyPrecoTravado({ quoteId }) } catch (_) {} }
   }
 
-  // Revisão de cotações internas (feitas pelo admin pra cliente sem cadastro)
-  // — mesma lógica de handleApplyEdit do InlineEditor em Minhas Cotações.
-  const handleApplyRevisao = async (updatedData, selFrete, newTotal, dbItems, motivo) => {
-    const quote = revisingQuote
-    const kitData = quote.data || {}
-    setRevisingSaving(true)
-    setRevisingError('')
-
-    const novaRevisao = (kitData.revisao || 0) + 1
-    const freteNome    = selFrete?.nome || quote.frete_nome || '—'
-    const fretePct     = selFrete?.acrescimo || quote.frete_pct || 1
-
-    const prevRevisoes = kitData.revisoes || []
-    const jaTemRev0     = prevRevisoes.some(r => r.revisao === 0)
-    const snapshotRev0 = (!jaTemRev0 && (kitData.revisao || 0) === 0) ? {
-      revisao:     0,
-      data:        quote.created_at,
-      total_final: quote.total_final || 0,
-      frete:       quote.frete_nome || '—',
-      items:       (quote.quote_items || []).map(
-        ({ label, produto, codigo_sap, qty, unit, preco_unit, total }) =>
-          ({ label, produto, codigo_sap, qty, unit, preco_unit, total })
-      ),
-    } : null
-
-    const historicoRevisao = {
-      revisao:     novaRevisao,
-      data:        new Date().toISOString(),
-      total_final: newTotal ?? quote.total_final ?? 0,
-      frete:       freteNome,
-      items:       dbItems || [],
-      motivo:      motivo?.trim() || null,
-    }
-    const newData = {
-      ...updatedData,
-      revisao:  novaRevisao,
-      revisoes: [...(snapshotRev0 ? [snapshotRev0] : []), ...prevRevisoes, historicoRevisao],
-    }
-
-    const { error } = await supabase.rpc('save_quote_with_items', {
-      p_quote_id:     quote.id,
-      p_nome_projeto: null,
-      p_kit_type:     null,
-      p_kwp:          null,
-      p_desconto_pct: null,
-      p_frete_nome:   freteNome,
-      p_frete_pct:    fretePct,
-      p_status:       null,
-      p_kit_data:     newData,
-      p_items:        dbItems || [],
-    })
-
-    setRevisingSaving(false)
-    if (error) {
-      console.error('[handleApplyRevisao]', error)
-      setRevisingError(error.message || error.hint || error.code || 'Erro desconhecido ao salvar.')
-      return
-    }
-
-    await fetchQuotes(true)
-    setRevisingCountdown(4)
-    setRevisingSuccessData(newData)
-  }
 
   // Atalho rápido para cotação vencida: reprecifica pela lista vigente (e
   // renova a validade) ou só renova a validade mantendo o preço atual.
@@ -2958,9 +2884,10 @@ function QuoteManagement({ onLoadQuote }) {
                           Associar a cliente cadastrado
                         </button>
                       )}
-                      {kd.criadoPorAdmin && !isUnificada(q) && (
+                      {/* Revisar: abre no Monte seu Kit; salvar lá vira a próxima revisão */}
+                      {onLoadQuote && kd.criadoPorAdmin && !isUnificada(q) && (
                         <button
-                          onClick={e => { e.stopPropagation(); setRevisingError(''); setRevisingQuote(q) }}
+                          onClick={e => { e.stopPropagation(); onLoadQuote({ quoteData: kd, savedId: q.id }) }}
                           className="text-amber-700 hover:underline font-semibold flex items-center gap-1"
                         >
                           <Edit3 size={11} /> Revisar cotação
@@ -3436,57 +3363,6 @@ function QuoteManagement({ onLoadQuote }) {
     )}
     {showCompareModal && (
       <QuotesCompareModal quotes={selectedQuotes} onClose={() => setShowCompareModal(false)} />
-    )}
-    {revisingQuote && revisingSuccessData && createPortal(
-      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 flex flex-col items-center text-center gap-4">
-          <div className="w-20 h-20 rounded-full bg-green-100 flex items-center justify-center">
-            <CheckCircle2 size={40} className="text-green-500" />
-          </div>
-          <div>
-            <h3 className="text-xl font-bold text-gray-900 mb-0.5">Revisão salva!</h3>
-            <p className="text-xs text-gray-400">
-              {revisingQuote.data?.numero_orcamento ? `EFF-${revisingQuote.data.numero_orcamento}` : revisingQuote.id} · revisão {revisingSuccessData.revisao}
-            </p>
-          </div>
-          <p className="text-xs text-gray-400">Fechando em <strong>{revisingCountdown}s</strong>…</p>
-          <button
-            onClick={() => { setRevisingSuccessData(null); setRevisingQuote(null) }}
-            className="text-sm text-weg-blue hover:underline font-semibold"
-          >
-            Fechar agora
-          </button>
-        </div>
-      </div>,
-      document.body
-    )}
-    {compareRevs && (
-      <RevisionCompareModal revA={compareRevs.a} revB={compareRevs.b} onClose={() => setCompareRevs(null)} />
-    )}
-    {revisingQuote && !revisingSuccessData && createPortal(
-      <div className="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-4 overflow-y-auto" onClick={() => !revisingSaving && setRevisingQuote(null)}>
-        <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl my-8" onClick={e => e.stopPropagation()}>
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <div>
-              <h3 className="font-bold text-gray-900">Revisar cotação interna</h3>
-              <p className="text-xs text-gray-400">{revisingQuote.data?.numero_orcamento ? `EFF-${revisingQuote.data.numero_orcamento}` : revisingQuote.id}</p>
-            </div>
-            <button onClick={() => !revisingSaving && setRevisingQuote(null)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
-              <X size={18} />
-            </button>
-          </div>
-          <div className="p-6">
-            <InlineEditor
-              quote={revisingQuote}
-              onApply={handleApplyRevisao}
-              onCancel={() => setRevisingQuote(null)}
-              saving={revisingSaving}
-              error={revisingError}
-            />
-          </div>
-        </div>
-      </div>,
-      document.body
     )}
     <div className="space-y-4">
 

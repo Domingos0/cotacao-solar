@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import IsopletaSelector from '../components/IsopletaSelector'
 import { MICRO_PERFIS, suporteMicroSap, kitMicroSugerido } from '../lib/microEstrutura'
 import { soloKitDisplayName, soloTotal, itemEstruturaSolo, resolverVarianteSolo, filtrarFaixaSolo } from '../lib/estruturaSolo'
+import { revisaoMudou } from '../lib/revisionDiff'
 import { flushSync } from 'react-dom'
 import { useProducts } from '../context/ProductsContext'
 import { useAuth } from '../context/AuthContext'
@@ -4768,6 +4769,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
   const [showRatingPrompt, setShowRatingPrompt] = useState(false)
   const [saveError,  setSaveError]  = useState(null)
   const [savedId, setSavedId] = useState(initialSavedId || null)
+  const [motivoRevisao, setMotivoRevisao] = useState('')
 
   // ── Solicitar desconto ──
   const [showDiscountModal, setShowDiscountModal] = useState(false)
@@ -5154,18 +5156,48 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         }
         statusToSend = statusOverride || 'enviada'
       } else {
-        // ── Incrementa revisão a cada atualização ──
-        const novaRevisao = (data.revisao || 0) + 1
-        const historicoRevisao = {
-          revisao: novaRevisao,
-          data: new Date().toISOString(),
-          total_final: totalFinal,
-          frete: freteOpcao.nome,
-        }
-        kitDataToSave = {
-          ...data,
-          revisao: novaRevisao,
-          revisoes: [...(data.revisoes || []), historicoRevisao],
+        // ── Revisão: o Monte seu Kit é a tela de revisão (botão "Revisar /
+        // Alterar kit" abre a cotação aqui). Só vira revisão nova se o kit
+        // mudou em relação ao salvo — reimprimir/reenviar não cria Rev. ──
+        const { data: salvo } = await supabase.from('quotes')
+          .select('created_at, total_final, frete_nome, data, quote_items(label, produto, codigo_sap, qty, unit, preco_unit, total, ordem)')
+          .eq('id', quoteId).single()
+        const itensSalvos = [...(salvo?.quote_items || [])].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+        const kdSalvo = salvo?.data || {}
+        const mudou = !salvo || revisaoMudou({
+          itensAntes: itensSalvos, itensDepois: items,
+          totalAntes: salvo.total_final, totalDepois: totalFinal,
+          freteAntes: salvo.frete_nome, freteDepois: freteOpcao.nome,
+          clienteAntes: [kdSalvo.clienteNome, kdSalvo.clienteUF, kdSalvo.clienteCidade],
+          clienteDepois: [data.clienteNome, data.clienteUF, data.clienteCidade],
+        })
+        if (!mudou) {
+          kitDataToSave = data
+        } else {
+          const novaRevisao = (data.revisao || 0) + 1
+          const prevRevisoes = data.revisoes || []
+          const pick = ({ label, produto, codigo_sap, qty, unit, preco_unit, total }) => ({ label, produto, codigo_sap, qty, unit, preco_unit, total })
+          // 1ª revisão: guarda a versão original (Rev. 0) pra comparar/reimprimir
+          const snapshotRev0 = (salvo && !prevRevisoes.some(r => r.revisao === 0) && (data.revisao || 0) === 0) ? {
+            revisao: 0,
+            data: salvo.created_at,
+            total_final: salvo.total_final || 0,
+            frete: salvo.frete_nome || '—',
+            items: itensSalvos.map(pick),
+          } : null
+          const historicoRevisao = {
+            revisao: novaRevisao,
+            data: new Date().toISOString(),
+            total_final: totalFinal,
+            frete: freteOpcao.nome,
+            items: items.map(pick),
+            motivo: motivoRevisao.trim() || null,
+          }
+          kitDataToSave = {
+            ...data,
+            revisao: novaRevisao,
+            revisoes: [...(snapshotRev0 ? [snapshotRev0] : []), ...prevRevisoes, historicoRevisao],
+          }
         }
 
         shouldResetDiscount =
@@ -5202,6 +5234,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
       }
       // Propaga referência/revisão para o estado local
       onChange(kitDataToSave)
+      setMotivoRevisao('')
 
       if (!silent) {
         setSaveStatus('ok')
@@ -6162,6 +6195,22 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         <div className="max-w-3xl mx-auto bg-yellow-50 border border-yellow-200 rounded-xl px-5 py-3 print:hidden flex items-center gap-2 text-sm text-yellow-800">
           <Clock size={16} className="shrink-0" />
           <span>Solicitação de desconto enviada — aguardando resposta do administrador.</span>
+        </div>
+      )}
+
+      {/* ── Revisão de cotação salva (aberta por "Revisar / Alterar kit") ── */}
+      {session && initialSavedId && data.numero_orcamento && (
+        <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 print:hidden space-y-2">
+          <p className="text-sm text-blue-900">
+            <strong>Revisando {data.numero_orcamento}</strong> (Rev. {data.revisao || 0}). Se o kit mudar, ao salvar vira a <strong>Rev. {(data.revisao || 0) + 1}</strong> — o histórico guarda as anteriores pra comparar e reimprimir.
+          </p>
+          <input
+            type="text"
+            value={motivoRevisao}
+            onChange={e => setMotivoRevisao(e.target.value)}
+            placeholder="Motivo da revisão (opcional) — ex.: cliente pediu outro inversor"
+            className="w-full text-sm border border-blue-200 rounded-lg px-3 py-2 bg-white"
+          />
         </div>
       )}
 

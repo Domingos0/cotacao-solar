@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { diffRevisions } from './revisionDiff'
+import { diffRevisions, revisaoMudou } from './revisionDiff'
 
 describe('diffRevisions', () => {
   const revA = {
@@ -63,5 +63,21 @@ describe('diffRevisions — centavos de arredondamento', () => {
     const a = { items: [{ codigo_sap: '1', label: 'X', qty: 1, preco_unit: 100, total: 100 }] }
     const b = { items: [{ codigo_sap: '1', label: 'X', qty: 1, preco_unit: 100.5, total: 100.5 }] }
     expect(diffRevisions(a, b).items[0].status).toBe('changed')
+  })
+})
+
+describe('revisaoMudou', () => {
+  const itens = [{ label: 'Módulo', produto: 'LONGI 630', codigo_sap: '1', qty: 8 }, { label: 'Minidisjuntor CA', produto: 'MDWP-C40-2', codigo_sap: 2, qty: 1 }]
+  const base = { itensAntes: itens, itensDepois: itens.map(i => ({ ...i, preco_unit: 99 })), totalAntes: 1000, totalDepois: 1000.03,
+    freteAntes: 'FOB', freteDepois: 'FOB', clienteAntes: ['João', 'PA', null], clienteDepois: ['João', 'PA', ''] }
+  it('nada mudou (preço/centavos/SAP número×texto não contam)', () => {
+    expect(revisaoMudou(base)).toBe(false)
+  })
+  it('mudou qtd, item, frete, total ou cliente', () => {
+    expect(revisaoMudou({ ...base, itensDepois: [{ ...itens[0], qty: 9 }, itens[1]] })).toBe(true)
+    expect(revisaoMudou({ ...base, itensDepois: [itens[0], { ...itens[1], produto: 'MDWP-C50-2' }] })).toBe(true)
+    expect(revisaoMudou({ ...base, freteDepois: 'CIF Norte' })).toBe(true)
+    expect(revisaoMudou({ ...base, totalDepois: 1100 })).toBe(true)
+    expect(revisaoMudou({ ...base, clienteDepois: ['Maria', 'PA', ''] })).toBe(true)
   })
 })
