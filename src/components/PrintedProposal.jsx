@@ -73,7 +73,7 @@ export function distribuirItens(p) {
 export const ehEstruturaSolo = it =>
   /estrutura|fixa[cç][aã]o/i.test(it?.label || '') && /^regi[aã]o\b|solo/i.test(it?.produto || '')
 
-function TabelaItens({ itens, inicio = 0, compacto, estrutura, modulos = 0 }) {
+function TabelaItens({ itens, inicio = 0, compacto, estrutura, modulos = 0, previsaoDe }) {
   const pad = compacto ? '3px 8px' : '6px 8px'
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: compacto ? 10.5 : 11 }}>
@@ -93,6 +93,8 @@ function TabelaItens({ itens, inicio = 0, compacto, estrutura, modulos = 0 }) {
           const temSap = it.codigo_sap && it.codigo_sap !== '—'
           // Solo: como no card do Monte seu Kit — "N módulos → M un. (mesa dupla)"
           const solo = ehEstruturaSolo(it)
+          // Produto sem estoque com data de previsão (mesmo aviso da tela)
+          const previsao = previsaoDe ? previsaoDe(it) : null
           return (
             <tr key={i} style={{ borderBottom: `1px solid ${BORDA}` }}>
               <td style={{ padding: pad, color: '#475569' }}>{inicio + i + 1}</td>
@@ -100,6 +102,9 @@ function TabelaItens({ itens, inicio = 0, compacto, estrutura, modulos = 0 }) {
               <td style={{ padding: pad }}>
                 <span style={{ fontWeight: 700 }}>{solo ? 'Estrutura Solo' : it.label}</span>
                 {it.produto && it.produto !== it.label && <span> · {it.produto}</span>}
+                {previsao && (
+                  <p style={{ ...p0, fontSize: 9.5, color: '#B45309', fontWeight: 700 }}>Previsão de estoque: {previsao}</p>
+                )}
                 {solo && (
                   <p style={{ ...p0, fontSize: 9.5, color: '#B45309', fontWeight: 600 }}>
                     {modulos > 0 ? `${modulos} módulos → ` : ''}{it.qty} un. (mesa dupla)
@@ -123,7 +128,7 @@ function TabelaItens({ itens, inicio = 0, compacto, estrutura, modulos = 0 }) {
 }
 const linhaTot = { display: 'flex', justifyContent: 'space-between', padding: '3px 0' }
 
-export default function PrintedProposal({ proposal: p, datasheets = [] }) {
+export default function PrintedProposal({ proposal: p, datasheets = [], previsaoDe = null }) {
   const ref = p.numero ? `${p.numero} · Rev. ${p.revisao || 0}` : null
   const { compacto, pagina1: itensP1, pagina2: itensP2 } = distribuirItens(p)
   const modulos = p.itens.filter(it => /m[óo]dulo fotovoltaico/i.test(it.label || '')).reduce((s, it) => s + (Number(it.qty) || 0), 0)
@@ -212,7 +217,7 @@ export default function PrintedProposal({ proposal: p, datasheets = [] }) {
           <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, margin: '18px 0 6px', letterSpacing: '0.04em' }}>
             {p.kitsUnificados?.length > 0 ? 'MATERIAIS CONSOLIDADOS (SOMADOS POR SAP)' : 'ITENS DO KIT'}
           </p>
-          <TabelaItens itens={itensP1} compacto={compacto} estrutura={p.estrutura} modulos={modulos} />
+          <TabelaItens itens={itensP1} compacto={compacto} estrutura={p.estrutura} modulos={modulos} previsaoDe={previsaoDe} />
           {itensP2.length > 0 && (
             <p style={{ ...p0, fontSize: 10, color: '#64748B', marginTop: 4 }}>
               + {itensP2.length} ite{itensP2.length === 1 ? 'm' : 'ns'} na página 2 (continuação) — já somados no total abaixo.
@@ -277,7 +282,7 @@ export default function PrintedProposal({ proposal: p, datasheets = [] }) {
               <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, letterSpacing: '0.04em', marginBottom: 6 }}>
                 {p.kitsUnificados?.length > 0 ? 'MATERIAIS CONSOLIDADOS' : 'ITENS DO KIT'} (CONTINUAÇÃO)
               </p>
-              <TabelaItens itens={itensP2} inicio={itensP1.length} compacto estrutura={p.estrutura} modulos={modulos} />
+              <TabelaItens itens={itensP2} inicio={itensP1.length} compacto estrutura={p.estrutura} modulos={modulos} previsaoDe={previsaoDe} />
             </div>
           )}
           <p style={{ ...p0, fontSize: 12, fontWeight: 800, color: MARCA, letterSpacing: '0.04em', marginBottom: 8 }}>FORMAS DE PAGAMENTO</p>

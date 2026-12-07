@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   extractPrevisaoDate, classifyStockLine, parseStockPdfLines,
   diasAtePrevisao, previsaoAlerta, produtosParaRevisar, textoAlertaPrevisao,
+  previsaoDoItem,
 } from './stockForecast'
 
 const HOJE = new Date(2026, 10, 27) // 27/11/2026
@@ -134,5 +135,25 @@ describe('sinônimos de status (listas antigas ou de outro formato)', () => {
   })
   it('linha sem nenhuma palavra de status → não classifica', () => {
     expect(st('12345678 PRODUTO 610W')).toBe(null)
+  })
+})
+
+describe('previsaoDoItem (proposta impressa / PDF)', () => {
+  const prods = [
+    { codigo: '17117630', nome: 'SIW200G M050 W1', estoque: 'Previsão', estoque_previsao: '2099-01-18' },
+    { codigo: '15288210', nome: 'Região 1 (630 Wp - LONGI)', estoque: 'Disponível' },
+    { codigo: '15288210', nome: 'Região 2 (630 Wp - LONGI)', estoque: 'Previsão', estoque_previsao: '2099-02-10' },
+    { codigo: '999', nome: 'Velho', estoque: 'Previsão', estoque_previsao: '2000-01-01' },
+  ]
+  it('devolve a data dd/mm/aaaa do produto em previsão', () => {
+    expect(previsaoDoItem({ codigo_sap: '17117630', produto: 'SIW200G M050 W1' }, prods)).toBe('18/01/2099')
+  })
+  it('SAP repetido casa pelo nome', () => {
+    expect(previsaoDoItem({ codigo_sap: '15288210', produto: 'Região 1 (630 Wp - LONGI)' }, prods)).toBeNull()
+    expect(previsaoDoItem({ codigo_sap: '15288210', produto: 'Região 2 (630 Wp - LONGI)' }, prods)).toBe('10/02/2099')
+  })
+  it('previsão vencida ou item sem SAP não mostra nada', () => {
+    expect(previsaoDoItem({ codigo_sap: '999', produto: 'Velho' }, prods)).toBeNull()
+    expect(previsaoDoItem({ codigo_sap: '—', produto: 'Avulso' }, prods)).toBeNull()
   })
 })

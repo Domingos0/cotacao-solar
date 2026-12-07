@@ -5,6 +5,7 @@
 //  2) avisos pro admin: previsão já vencida (confirmar se o material chegou
 //     ou corrigir a data) e previsão chegando (revisar nos próximos dias).
 import { parseLocalDate } from './dates'
+import { effectiveEstoque } from '../data/products'
 
 export const DIAS_AVISO_PREVISAO = 7
 
@@ -115,4 +116,18 @@ export function textoAlertaPrevisao(dias) {
   if (dias < 0) return `previsão venceu há ${-dias} dia${dias === -1 ? '' : 's'} — o material chegou?`
   if (dias === 0) return 'previsão é hoje — confirme a chegada'
   return `chega em ${dias} dia${dias === 1 ? '' : 's'} — revise`
+}
+
+// Data de previsão (dd/mm/aaaa) de um item da proposta, pelo catálogo atual:
+// casa o produto por SAP (+ nome, quando o SAP se repete) e só devolve data
+// se o estoque efetivo ainda é "Previsão" (data passada = já disponível).
+// Usado na proposta impressa / PDF do WhatsApp.
+export function previsaoDoItem(item, products) {
+  const sap = item?.codigo_sap
+  if (!sap || sap === '—' || !products?.length) return null
+  const mesmoSap = products.filter(p => String(p.codigo) === String(sap))
+  const p = mesmoSap.find(x => x.nome === item.produto) || mesmoSap[0]
+  if (!p || effectiveEstoque(p) !== 'Previsão' || !p.estoque_previsao) return null
+  const [a, m, d] = String(p.estoque_previsao).slice(0, 10).split('-')
+  return a && m && d ? `${d}/${m}/${a}` : null
 }

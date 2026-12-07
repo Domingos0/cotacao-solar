@@ -13,6 +13,7 @@ import { renderProposalPdf, canShareFile, downloadFile, fetchDatasheetFiles } fr
 import { useProducts } from '../context/ProductsContext'
 import { datasheetsForEquipamentos } from '../lib/datasheets'
 import { proposalFileName } from '../lib/proposal'
+import { previsaoDoItem } from '../lib/stockForecast'
 import { buildWaLink, buildShareMessage } from '../lib/whatsapp'
 
 function WhatsIcon({ className = 'w-4 h-4' }) {
@@ -105,7 +106,7 @@ export default function ProposalOutput({ proposal, mode = 'print', phone = '', n
     <>
       {/* Render em tamanho real fora da tela — é daqui que sai o PDF */}
       <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, width: 794, pointerEvents: 'none' }}>
-        <div ref={rootRef}><PrintedProposal proposal={proposal} datasheets={datasheets} /></div>
+        <div ref={rootRef}><PrintedProposal proposal={proposal} datasheets={datasheets} previsaoDe={it => previsaoDoItem(it, products)} /></div>
       </div>
 
       <div className="fixed inset-0 z-[9999] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
