@@ -2887,7 +2887,7 @@ function QuoteManagement({ onLoadQuote }) {
                       {/* Revisar: abre no Monte seu Kit; salvar lá vira a próxima revisão */}
                       {onLoadQuote && kd.criadoPorAdmin && !isUnificada(q) && (
                         <button
-                          onClick={e => { e.stopPropagation(); onLoadQuote({ quoteData: kd, savedId: q.id }) }}
+                          onClick={e => { e.stopPropagation(); onLoadQuote({ quoteData: { ...kd, freteNome: q.frete_nome || kd.freteNome || null }, savedId: q.id }) }}
                           className="text-amber-700 hover:underline font-semibold flex items-center gap-1"
                         >
                           <Edit3 size={11} /> Revisar cotação

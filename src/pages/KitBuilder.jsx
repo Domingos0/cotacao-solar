@@ -4706,6 +4706,10 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
     ? Math.max(0, Math.min(100, parseFloat(descontoAdminRaw.replace(',', '.')) || 0))
     : desconto
   const [freteId, setFreteId] = useState(() => {
+    // Frete escolhido/salvo na cotação vale primeiro (revisão: antes voltava
+    // sempre pro 1º da lista — FOB — e a revisão podia sair com frete errado)
+    const salvo = data.freteNome && freteOpcoes.find(f => f.nome === data.freteNome)
+    if (salvo) return salvo.id
     if (data.freteAutoId && freteOpcoes.some(f => f.id === data.freteAutoId)) return data.freteAutoId
     if (data.freteAutoIdByRegiao && freteOpcoes.some(f => f.id === data.freteAutoIdByRegiao)) return data.freteAutoIdByRegiao
     return freteOpcoes[0]?.id ?? 1
@@ -4741,7 +4745,10 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
   }
 
   // Sincroniza frete quando painel CD Nordeste é selecionado ou quando região do cliente muda
+  // (só quando MUDA — ao montar o resumo vale o frete salvo, escolhido acima)
+  const freteAutoMontadoRef = useRef(false)
   useEffect(() => {
+    if (!freteAutoMontadoRef.current) { freteAutoMontadoRef.current = true; return }
     if (data.freteAutoId && freteOpcoes.some(f => f.id === data.freteAutoId)) {
       setFreteId(data.freteAutoId)
     } else if (data.freteAutoIdByRegiao && freteOpcoes.some(f => f.id === data.freteAutoIdByRegiao)) {
@@ -5146,7 +5153,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         // global precisa rodar no banco (SECURITY DEFINER) pra enxergar todas.
         const { data: numeroOrcamento } = await supabase.rpc('next_orcamento_number')
         kitDataToSave = {
-          ...data, numero_orcamento: numeroOrcamento, revisao: 0, revisoes: [],
+          ...data, freteNome: freteOpcao.nome, numero_orcamento: numeroOrcamento, revisao: 0, revisoes: [],
           // Marca que foi o admin quem montou este kit (não o próprio cliente) —
           // mostrado como aviso interno e no rodapé da proposta impressa.
           ...(isAdmin ? {
@@ -5173,7 +5180,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
           clienteDepois: [data.clienteNome, data.clienteUF, data.clienteCidade],
         })
         if (!mudou) {
-          kitDataToSave = data
+          kitDataToSave = { ...data, freteNome: freteOpcao.nome }
         } else {
           const novaRevisao = (data.revisao || 0) + 1
           const prevRevisoes = data.revisoes || []
@@ -5196,6 +5203,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
           }
           kitDataToSave = {
             ...data,
+            freteNome: freteOpcao.nome,
             revisao: novaRevisao,
             revisoes: [...(snapshotRev0 ? [snapshotRev0] : []), ...prevRevisoes, historicoRevisao],
           }
@@ -5498,7 +5506,12 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
           )}
           <select
             value={freteId}
-            onChange={e => setFreteId(Number(e.target.value))}
+            onChange={e => {
+              const id = Number(e.target.value)
+              setFreteId(id)
+              // guarda no kit: sobrevive a ir/voltar entre passos e à revisão
+              onChange({ ...data, freteNome: freteOpcoes.find(f => f.id === id)?.nome || null })
+            }}
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:border-weg-blue"
           >
             {freteOpcoesVisiveis.map(f => (

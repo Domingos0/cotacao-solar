@@ -266,7 +266,8 @@ function QuoteDetailModal({ quote, onClose, onLoadQuote, onStatusChange, onRefre
   // regras e resumo); ao salvar lá, vira a próxima revisão desta cotação.
   // panelOverride: "Usar este módulo" (sugestão quando o módulo esgotou).
   const abrirRevisao = (panelOverride = null) => {
-    const kd = { ...(quote.data || {}) }
+    // frete salvo na cotação (kit_data antigo não guardava) — revisão abre com ele
+    const kd = { ...(quote.data || {}), freteNome: quote.frete_nome || quote.data?.freteNome || null }
     if (panelOverride) {
       const alvoKwp = parseFloat(kd.kwpDesejado || quote.kwp || 0)
       kd.panel = panelOverride
