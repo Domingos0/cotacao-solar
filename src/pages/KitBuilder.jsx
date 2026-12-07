@@ -4690,7 +4690,7 @@ function EstudoPrintContent({ resumo, tableInfo }) {
 }
 
 // ─── Step 6: Resumo / Orçamento ──────────────────────────────────────────────
-function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, onGoToQuotes }) {
+function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, onGoToQuotes, onGoToStep, isHybrid = false }) {
   const { freteOpcoes, desconto: globalDesconto, condicoes, datasheetsByLinha } = useProducts()
   const { session, isAdmin, profile } = useAuth()
   // Desconto individual do perfil tem prioridade sobre o desconto global
@@ -5449,8 +5449,35 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
         </div>
       </div>
 
+      {/* Revisão: o que o cliente quer alterar — leva direto ao passo certo */}
+      {session && initialSavedId && data.numero_orcamento && (
+        <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4 print:hidden">
+          <p className="text-sm font-bold text-blue-900">✏️ Revisando {data.numero_orcamento} (Rev. {data.revisao || 0})</p>
+          <p className="text-sm text-blue-900 mt-0.5">O que você quer alterar?</p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {[
+              ['☀️ Módulos', 3],
+              ['⚡ Inversor', 4],
+              ...(isHybrid ? [['🔋 Bateria', 5]] : []),
+              ['🔧 Acessórios / estrutura', isHybrid ? 6 : 5],
+              ['👤 Cliente', 2],
+            ].map(([rot, passo]) => (
+              <button key={rot} onClick={() => { onGoToStep?.(passo); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+                className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
+                {rot}
+              </button>
+            ))}
+            <button onClick={() => document.getElementById('kit-frete')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              className="text-sm font-semibold bg-white border border-blue-200 text-weg-blue px-3 py-1.5 rounded-lg hover:border-weg-blue">
+              🚚 Frete
+            </button>
+          </div>
+          <p className="text-xs text-blue-800/80 mt-3">Depois de alterar, avance até este Resumo e clique em <strong>Salvar revisão</strong> (lá embaixo). Se nada mudar, a cotação continua na Rev. {data.revisao || 0}.</p>
+        </div>
+      )}
+
       {/* Freight control — hidden on print */}
-      <div className="print:hidden max-w-sm mx-auto">
+      <div id="kit-frete" className="print:hidden max-w-sm mx-auto">
         <div className={`bg-white rounded-xl border p-4 ${isNordeste ? 'border-amber-300' : 'border-gray-200'}`}>
           <label className="block text-xs font-semibold text-gray-500 uppercase mb-2">
             Modalidade de Frete
@@ -6203,7 +6230,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
       {session && initialSavedId && data.numero_orcamento && (
         <div className="max-w-3xl mx-auto bg-blue-50 border border-blue-200 rounded-xl px-5 py-4 print:hidden space-y-2">
           <p className="text-sm text-blue-900">
-            <strong>Revisando {data.numero_orcamento}</strong> (Rev. {data.revisao || 0}). Se o kit mudar, ao salvar vira a <strong>Rev. {(data.revisao || 0) + 1}</strong> — o histórico guarda as anteriores pra comparar e reimprimir.
+            Ao salvar, as alterações viram a <strong>Rev. {(data.revisao || 0) + 1}</strong> de {data.numero_orcamento}. As revisões anteriores ficam no histórico para comparar e reimprimir.
           </p>
           <input
             type="text"
@@ -6229,7 +6256,7 @@ function Step5({ data, onChange, products, tableInfo, realKwp, initialSavedId, o
           >
             {saveStatus === 'saving'
               ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Salvando…</>
-              : <><Save size={16} /> {savedId ? 'Atualizar cotação' : 'Salvar cotação'}</>}
+              : <><Save size={16} /> {initialSavedId && data.numero_orcamento ? 'Salvar revisão' : savedId ? 'Atualizar cotação' : 'Salvar cotação'}</>}
           </button>
         )}
 
@@ -6476,6 +6503,16 @@ export default function KitBuilder({ initialData, initialSavedId, onGoToQuotes, 
       {/* Steps */}
       <StepIndicator current={step} onNavigate={setStep} steps={STEPS} />
 
+      {/* Revisão: lembrete nos passos de edição (o resumo tem o quadro completo) */}
+      {initialSavedId && data.numero_orcamento && step !== maxStep && (
+        <div className="mb-4 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm text-blue-900 print:hidden">
+          <span>✏️ Revisando <strong>{data.numero_orcamento}</strong> — altere o que precisar e volte ao Resumo para salvar.</span>
+          <button onClick={() => setStep(maxStep)} className="text-xs font-semibold bg-weg-blue text-white px-3 py-1.5 rounded-lg hover:bg-weg-blue/90">
+            Ir para o Resumo →
+          </button>
+        </div>
+      )}
+
       {/* Step content */}
       <div data-tour="kit-step-content" className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 mb-6">
         {step === 1 && <StepKitType data={data} onChange={setData} onUseTemplate={handleUseTemplate} />}
@@ -6485,7 +6522,7 @@ export default function KitBuilder({ initialData, initialSavedId, onGoToQuotes, 
         {step === 4 && <Step3 data={data} onChange={setData} products={products} realKwp={realKwp} />}
         {step === 5 && isHybrid && <BatteryStep data={data} onChange={setData} products={products} />}
         {step === (isHybrid ? 6 : 5) && <Step4 data={data} onChange={setData} products={products} />}
-        {step === (isHybrid ? 7 : 6) && <Step5 data={data} onChange={setData} products={products} tableInfo={tableInfo} realKwp={realKwp} initialSavedId={initialSavedId} onGoToQuotes={onGoToQuotes} />}
+        {step === (isHybrid ? 7 : 6) && <Step5 data={data} onChange={setData} products={products} tableInfo={tableInfo} realKwp={realKwp} initialSavedId={initialSavedId} onGoToQuotes={onGoToQuotes} onGoToStep={setStep} isHybrid={isHybrid} />}
       </div>
 
       {/* Navigation — item 43: padding/gap menores no celular (3 colunas
